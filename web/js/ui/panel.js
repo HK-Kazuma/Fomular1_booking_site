@@ -36,20 +36,36 @@ export function mapPanel(stands) {
     </ul>`;
 }
 
+// エリアを選ぶ（スタンドを上空から見ている）
+export function areaPanel(stand) {
+  const items = stand.sections.map((s) => {
+    const n = availableInSection(s);
+    return `<li><button type="button" data-action="pick-section" data-section="${esc(s.id)}" ${n === 0 ? "disabled" : ""}>
+      <span class="stand-code">${esc(s.label.replace(/^エリア/, ""))}</span>
+      <span><strong>${esc(s.label)}</strong><br><span class="stand-desc">${s.rows}列　${n === 0 ? "売り切れ" : `空席 ${yen(n)}`}</span></span>
+    </button></li>`;
+  });
+  return `
+    <button class="btn-text back" type="button" data-action="back-to-map">場所を選び直す</button>
+    <h2>${esc(stand.name)}</h2>
+    <p class="sub">${esc(stand.corner)}付近<br>¥${yen(priceFor(stand))}（1席）</p>
+    <h3 class="sub" style="margin-bottom:8px">エリアを選ぶ</h3>
+    <ul class="area-list">${items.join("")}</ul>
+    <p class="tip">上空から見ています。3Dのエリアか番号をクリックすると、そのエリアに近づきます。</p>`;
+}
+
 export function standPanel(stand, section) {
   const rows = [];
   for (let r = section.rows - 1; r >= 0; r--) {
+    if (section.rowSeats[r] === 0) continue;
     const n = availableInRow(section, r);
     rows.push(`<button type="button" data-action="pick-row" data-row="${r}" ${n === 0 ? "disabled" : ""}>
       <strong>${r + 1}列</strong><span>${n === 0 ? "売り切れ" : `空席 ${n}`}</span></button>`);
   }
   return `
-    <button class="btn-text back" type="button" data-action="back-to-map">場所を選び直す</button>
+    <button class="btn-text back" type="button" data-action="back-to-area">エリアを選び直す</button>
     <h2>${esc(stand.name)}　${esc(section.label)}</h2>
     <p class="sub">${esc(stand.corner)}付近<br>¥${yen(priceFor(stand))}（1席）　後ろの列ほど高い位置から見下ろせます。</p>
-    ${stand.sections.length > 1 ? `<div class="area-tabs" role="group" aria-label="エリア">
-      ${stand.sections.map((s) => `<button type="button" data-action="pick-section" data-section="${esc(s.id)}" aria-pressed="${s.id === section.id}">${esc(s.label)}</button>`).join("")}
-    </div>` : ""}
     <h3 class="sub" style="margin-bottom:8px">列を選ぶ（上が後ろの列）</h3>
     <div class="row-list">${rows.join("")}</div>
     <p class="tip">3Dのスタンドにマウスを重ねると列が光ります。クリックでその列へ。</p>`;
@@ -57,7 +73,7 @@ export function standPanel(stand, section) {
 
 export function rowPanel(stand, section, row) {
   const seats = [];
-  for (let s = 0; s < section.seatsPerRow; s++) {
+  for (let s = 0; s < section.rowSeats[row]; s++) {
     const sold = isSold(section, row, s);
     const mine = inCart(section.id, row, s);
     seats.push(`<button type="button" data-action="pick-seat" data-seat="${s}" ${sold ? "disabled" : ""}
@@ -66,7 +82,7 @@ export function rowPanel(stand, section, row) {
   return `
     <button class="btn-text back" type="button" data-action="back-to-stand">列を選び直す</button>
     <h2>${esc(stand.name)}　${esc(section.label)}　${row + 1}列</h2>
-    <p class="sub">席をクリックすると、その席に座った視点に移動します。</p>
+    <p class="sub">席を選ぶと、その席に座った視点に移動します。</p>
     <div class="legend"><span><i></i>空席</span><span><i class="sold"></i>売り切れ</span><span><i class="mine"></i>カート内</span></div>
     <div class="track-side"><span>左</span><span>コースを向いて</span><span>右</span></div>
     <div class="seat-strip">${seats.join("")}</div>

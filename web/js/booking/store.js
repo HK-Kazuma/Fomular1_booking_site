@@ -1,7 +1,7 @@
 // 予約の状態をひとまとめに持つ場所。画面やカメラはここを見て動く。
 // [M1で書き直す予定のコンポーネント]
 //
-// step: hero → map（場所）→ stand（列）→ row（席）→ seat（席からの眺め）→ checkout → done
+// step: hero → map（場所）→ area（エリア）→ stand（列）→ row（席）→ seat（席からの眺め）→ checkout → done
 
 export const DAYS = [
   { id: "weekend", label: "3日間通し", note: "金・土・日", rate: 1 },

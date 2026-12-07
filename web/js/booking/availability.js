@@ -14,14 +14,14 @@ function hash(str) {
 // 前の列ほど・エリアの中央ほど売れている、という傾向をつける
 export function isSold(section, row, seat) {
   const front = 1 - row / Math.max(1, section.rows - 1);
-  const center = 1 - Math.abs(seat / Math.max(1, section.seatsPerRow - 1) - 0.5) * 2;
+  const center = 1 - Math.abs(seat / Math.max(1, section.rowSeats[row] - 1) - 0.5) * 2;
   const p = 0.18 + 0.32 * front + 0.12 * center;
   return hash(`${section.id}:${row}:${seat}`) < p;
 }
 
 export function availableInRow(section, row) {
   let n = 0;
-  for (let s = 0; s < section.seatsPerRow; s++) if (!isSold(section, row, s)) n++;
+  for (let s = 0; s < section.rowSeats[row]; s++) if (!isSold(section, row, s)) n++;
   return n;
 }
 

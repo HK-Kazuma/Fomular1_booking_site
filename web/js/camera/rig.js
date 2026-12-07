@@ -2,12 +2,51 @@
 //   orbit … 地図・スタンドを見る（ドラッグで回転、右ドラッグ/2本指で移動、ホイールでズーム）
 //   look  … 席に座った視点（ドラッグで見回す、ホイールでズーム）
 //   drift … トップ画面。真上からゆっくり回る
+//
+// 手順のあいだの移動は「ドローン」：目的地へほぼまっすぐ、約1秒でぐっと近づいて減速しながら止まる。
+// 向きは左右（yaw）と上下（pitch）を別々になめらかに変えるので、カメラが傾いたり裏返ったりしない。
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const lerp = (a, b, t) => a + (b - a) * t;
+// OS の「アニメーションを減らす」設定は、トップ画面のゆっくりした回転だけに効かせる。
+// 視点の移動は空間を移動して見せること自体が目的なので、常にアニメーションする。
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const smooth = (a, b, t) => { const x = THREE.MathUtils.clamp((t - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const UP = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler(0, 0, 0, "YXZ");
+
+// カメラの向き（左右・上下の角度）
+function anglesOf(quaternion) {
+  _e.setFromQuaternion(quaternion, "YXZ");
+  return { yaw: _e.y, pitch: _e.x };
+}
+function anglesLooking(from, to) {
+  _m.lookAt(from, to, UP); // カメラは -z を向くので（eye, target）の順
+  return anglesOf(_q.setFromRotationMatrix(_m));
+}
+// 3次ベジェ曲線
+function bezier(p0, c0, c1, p1, t, out) {
+  const u = 1 - t;
+  return out.set(0, 0, 0)
+    .addScaledVector(p0, u * u * u).addScaledVector(c0, 3 * u * u * t)
+    .addScaledVector(c1, 3 * u * t * t).addScaledVector(p1, t * t * t);
+}
+// ドローンの経路：ほぼ直線。前の列の頭上をかすめないよう、わずかに上へふくらませるだけ
+function dronePath(p0, p1) {
+  const horiz = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+  const lift = Math.min(3, horiz * 0.05);
+  const c0 = p0.clone().lerp(p1, 1 / 3);
+  const c1 = p0.clone().lerp(p1, 2 / 3);
+  c0.y += lift; c1.y += lift;
+  return { c0, c1 };
+}
+const FLIGHT_TIME = 1.0;  // 移動にかける時間(秒)
+const SPIN_TIME = 0.9;    // 席に着いてからコースへ振り向く時間(秒)
+const easeOut = (t) => 1 - Math.pow(1 - t, 3); // 速く動き出して、着く前にゆっくり止まる
 
 export function createRig(world, canvas) {
   const { camera } = world;
@@ -45,8 +84,63 @@ export function createRig(world, canvas) {
     controls.maxDistance = lim.maxDistance ?? 4000;
   }
 
-  // orbit の視点へ飛ぶ。bump を入れると途中で一度大きく傾く（立体的に見せる演出）
-  function flyToOrbit({ target, radius, polar, azimuth, duration = 1.6, bump = 0, limits = {}, fov = 35 }) {
+  // ドローンのように空間を移動する共通の処理
+  //   to … 着く位置 / angles … 着いたときの向き / fov … 着いたときの画角
+  //   turn … [始め, 終わり]（0〜1）向きを変える区間。席へ降りるときは近づいてから振り向く
+  //   target … 着いたときに見ている点（影・AOの範囲を飛行中も追わせる）
+  function droneFly({ to, angles, fov, duration, turn = [0, 0.85], target = null, eye = false, done }) {
+    const p0 = camera.position.clone();
+    const a0 = anglesOf(camera.quaternion);
+    let yaw1 = angles.yaw;
+    while (yaw1 - a0.yaw > Math.PI) yaw1 -= 2 * Math.PI;
+    while (yaw1 - a0.yaw < -Math.PI) yaw1 += 2 * Math.PI;
+    const { c0, c1 } = dronePath(p0, to);
+    const t0 = controls.target.clone();
+    const fov0 = camera.fov;
+    const pos = new THREE.Vector3();
+    mode = "flying";
+    toEye = eye;
+    controls.enabled = false;
+    flight = {
+      t: 0, duration: duration ?? FLIGHT_TIME,
+      step(_, t) {
+        const e = easeOut(t);
+        camera.position.copy(bezier(p0, c0, c1, to, e, pos));
+        const w = smooth(turn[0], turn[1], t);
+        _e.set(lerp(a0.pitch, angles.pitch, w), lerp(a0.yaw, yaw1, w), 0, "YXZ");
+        camera.quaternion.setFromEuler(_e);
+        camera.fov = lerp(fov0, fov, e); camera.updateProjectionMatrix();
+        if (target) controls.target.lerpVectors(t0, target, w);
+      },
+      done,
+    };
+  }
+
+  // orbit の視点へ飛ぶ
+  //   drone: true … 空間を移動する（スタンド・エリアへ）
+  //   drone: false … 同じ所を中心に回り込む。bump を入れると途中で一度大きく傾く（トップ⇔地図の演出）
+  function flyToOrbit({ target, radius, polar, azimuth, duration, bump = 0, limits = {}, fov = 35, drone = false }) {
+    const finish = (resolve) => () => {
+      mode = "orbit";
+      controls.target.copy(target);
+      setOrbitLimits(limits);
+      controls.enabled = true;
+      controls.update();
+      resolve();
+    };
+
+    if (drone) {
+      const az = azimuth ?? currentSpherical().azimuth;
+      const to = new THREE.Vector3(
+        target.x + radius * Math.sin(polar) * Math.sin(az),
+        target.y + radius * Math.cos(polar),
+        target.z + radius * Math.sin(polar) * Math.cos(az)
+      );
+      return new Promise((resolve) => {
+        droneFly({ to, angles: anglesLooking(to, target), fov, duration, target, done: finish(resolve) });
+      });
+    }
+
     const from = mode === "look"
       ? { target: lookTarget(), radius: 30, polar: Math.PI / 2 + look.pitch, azimuth: look.yaw + Math.PI }
       : currentSpherical();
@@ -61,7 +155,7 @@ export function createRig(world, canvas) {
     controls.enabled = false;
     return new Promise((resolve) => {
       flight = {
-        t: 0, duration: reduceMotion ? 0.01 : duration,
+        t: 0, duration: duration ?? 1.6,
         step(e) {
           const tg = from.target.clone().lerp(target, e);
           const r = Math.exp(lerp(Math.log(from.radius), Math.log(radius), e));
@@ -70,47 +164,47 @@ export function createRig(world, canvas) {
           camera.fov = lerp(fov0, fov, e); camera.updateProjectionMatrix();
           controls.target.copy(tg);
         },
-        done() {
-          mode = "orbit";
-          setOrbitLimits(limits);
-          controls.enabled = true;
-          controls.update();
-          resolve();
-        },
+        done: finish(resolve),
       };
     });
   }
 
-  // 席の目の位置へ飛ぶ。着いたら look モード
-  function flyToEye({ eye, lookAt, duration = 1.8 }) {
-    const p0 = camera.position.clone();
-    const t0 = controls.target.clone();
+  // 席の目の位置へ飛ぶ。
+  //   ① スタンドの方を向いたまま、席までぐっと近づく
+  //   ② 座ったところで、くるりと180°振り向いてコースを見渡す
+  // 着いたら look モード
+  function flyToEye({ eye, lookAt }) {
     const dir = new THREE.Vector3().subVectors(lookAt, eye).normalize();
-    const fov0 = camera.fov;
-    mode = "flying";
-    toEye = true;
-    controls.enabled = false;
+    const final = anglesLooking(eye, lookAt);
+    const facingStand = { yaw: final.yaw + Math.PI, pitch: 0.05 };
     return new Promise((resolve) => {
-      flight = {
-        t: 0, duration: reduceMotion ? 0.01 : duration,
-        step(e) {
-          // 途中は少し高い位置を通る（スタンドにめり込まないように）
-          const pos = p0.clone().lerp(eye, e);
-          pos.y += Math.sin(Math.PI * e) * Math.min(40, p0.distanceTo(eye) * 0.15);
-          camera.position.copy(pos);
-          camera.lookAt(t0.clone().lerp(lookAt, Math.min(1, e * 1.3)));
-          camera.fov = lerp(fov0, 55, e); camera.updateProjectionMatrix();
-        },
+      droneFly({
+        to: eye, angles: facingStand, fov: 55, eye: true, turn: [0, 0.9],
         done() {
-          camera.position.copy(eye);
-          look.yaw = Math.atan2(dir.x, dir.z);
-          look.pitch = Math.asin(dir.y);
-          look.fov = 55;
-          mode = "look";
-          applyLook();
-          resolve();
+          // ② その場で180°回る（yaw を連続した値のまま +π して、回る向きを一定にする）
+          const yaw0 = anglesOf(camera.quaternion).yaw;
+          const pitch0 = anglesOf(camera.quaternion).pitch;
+          let yaw1 = final.yaw;
+          while (yaw1 < yaw0) yaw1 += 2 * Math.PI;
+          while (yaw1 - yaw0 > 2 * Math.PI) yaw1 -= 2 * Math.PI;
+          flight = {
+            t: 0, duration: SPIN_TIME,
+            step(e) {
+              _e.set(lerp(pitch0, final.pitch, e), lerp(yaw0, yaw1, e), 0, "YXZ");
+              camera.quaternion.setFromEuler(_e);
+            },
+            done() {
+              camera.position.copy(eye);
+              look.yaw = Math.atan2(dir.x, dir.z);
+              look.pitch = Math.asin(dir.y);
+              look.fov = 55;
+              mode = "look";
+              applyLook();
+              resolve();
+            },
+          };
         },
-      };
+      });
     });
   }
 
@@ -165,8 +259,8 @@ export function createRig(world, canvas) {
     last = now;
     if (flight) {
       flight.t += real / flight.duration;
-      const e = ease(Math.min(1, flight.t));
-      flight.step(e);
+      const t = Math.min(1, flight.t);
+      flight.step(ease(t), t);
       if (flight.t >= 1) { const f = flight; flight = null; f.done(); }
       return;
     }

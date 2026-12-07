@@ -1,7 +1,7 @@
 // 席を1つずつ置く（選んだスタンドの全エリア分）。数千席あるので InstancedMesh で1回に描く
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { seatPosition } from "../booking/seatGeometry.js";
+import { seatPosition, seatIndex, seatFromIndex, seatCount } from "../booking/seatGeometry.js";
 import { isSold } from "../booking/availability.js";
 
 // 1席の形：座面・背もたれ・脚。前（コース側）が -z
@@ -32,16 +32,16 @@ export function createSeats(world) {
     clear();
     if (!stand) return;
     for (const section of stand.sections) {
-      const count = section.rows * section.seatsPerRow;
+      const count = seatCount(section);
       const mesh = new THREE.InstancedMesh(SHAPE, new THREE.MeshStandardMaterial({ roughness: 0.7 }), count);
       const [vx, vz] = section.v;
       const rot = new THREE.Matrix4().makeRotationY(Math.atan2(vx, vz));
       const m = new THREE.Matrix4();
       for (let r = 0; r < section.rows; r++) {
-        for (let s = 0; s < section.seatsPerRow; s++) {
+        for (let s = 0; s < section.rowSeats[r]; s++) {
           const p = seatPosition(section, r, s);
           m.copy(rot).setPosition(p.x, p.y, p.z);
-          mesh.setMatrixAt(r * section.seatsPerRow + s, m);
+          mesh.setMatrixAt(seatIndex(section, r, s), m);
         }
       }
       mesh.castShadow = true;
@@ -57,9 +57,9 @@ export function createSeats(world) {
   function paint(fn) {
     for (const { section, mesh } of blocks) {
       for (let r = 0; r < section.rows; r++) {
-        for (let s = 0; s < section.seatsPerRow; s++) {
+        for (let s = 0; s < section.rowSeats[r]; s++) {
           const name = fn(section, r, s) ?? (isSold(section, r, s) ? "sold" : "free");
-          mesh.setColorAt(r * section.seatsPerRow + s, SEAT_COLORS[name]);
+          mesh.setColorAt(seatIndex(section, r, s), SEAT_COLORS[name]);
         }
       }
       mesh.instanceColor.needsUpdate = true;
@@ -74,8 +74,7 @@ export function createSeats(world) {
   // レイキャストの結果（instanceId）を列・番号に直す
   function decode(hit) {
     const section = hit.object.userData.section;
-    const id = hit.instanceId;
-    return { section, row: Math.floor(id / section.seatsPerRow), seat: id % section.seatsPerRow };
+    return { section, ...seatFromIndex(section, hit.instanceId) };
   }
 
   return { group, show, paint, clear, decode, meshes: () => blocks.map((b) => b.mesh) };

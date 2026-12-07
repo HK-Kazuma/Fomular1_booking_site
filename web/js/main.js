@@ -9,10 +9,10 @@ import { createSeats } from "./scene/seats.js";
 import { createCars } from "./scene/cars.js";
 import { createRig } from "./camera/rig.js";
 import { createLabels } from "./ui/labels.js";
-import { mapPanel, standPanel, rowPanel, yen } from "./ui/panel.js";
+import { mapPanel, areaPanel, standPanel, rowPanel, yen } from "./ui/panel.js";
 import { openModal, closeModal, cartHtml, doneHtml } from "./ui/modal.js";
 import { setSeatSpec, seatPosition, eyePosition, sectionSize, seatLabel } from "./booking/seatGeometry.js";
-import { isSold } from "./booking/availability.js";
+import { isSold, availableInSection } from "./booking/availability.js";
 import * as store from "./booking/store.js";
 
 const canvas = document.getElementById("stage");
@@ -42,6 +42,7 @@ world.onFrame(() => {
   const cam = world.camera;
   let focus, dist, nearDist;
   if (rig.mode === "orbit" || rig.mode === "drift" || (rig.mode === "flying" && !rig.toEye)) {
+    // 飛行中は controls.target が行き先へ向かって動いている
     focus = rig.controls.target;
     dist = cam.position.distanceTo(focus);
     nearDist = dist;
@@ -65,24 +66,53 @@ const CENTER = box.getCenter(new THREE.Vector3());
 const TOP_RADIUS = window.innerWidth < 760 ? 4200 : 2900;
 
 const standById = new Map(data.stands.map((s) => [s.id, s]));
-const hover = { standId: null, row: null, seat: null };
+const hover = { standId: null, sectionId: null, row: null, seat: null };
+const MOBILE = () => window.innerWidth <= 760;
 
-const labels = createLabels(world, data.stands, data.groundHeight, (id) => pickStand(id), (id) => setStandHover(id));
+const labels = createLabels(world, data.stands, data.groundHeight, {
+  onPick: (id) => pickStand(id),
+  onHover: (id) => setStandHover(id),
+  onPickSection: (id) => pickArea(id),
+  onHoverSection: (id) => setSectionHover(id),
+});
 
 // ── エリア・列・席の位置からカメラの置き場所を決める ──
 function trackSideAzimuth(section) {
   return Math.atan2(-section.v[0], -section.v[1]); // コース側（-v）から見る
 }
 function sectionCenter(section) {
-  const p = seatPosition(section, Math.floor(section.rows / 2), Math.floor(section.seatsPerRow / 2));
+  const r = Math.floor(section.rows / 2);
+  const p = seatPosition(section, r, Math.floor(section.rowSeats[r] / 2));
   return new THREE.Vector3(p.x, p.y, p.z);
+}
+// スタンド全体を上空から収める視点（中心・距離・コース側の方位）
+function standFrame(stand) {
+  const b = new THREE.Box3();
+  const v = new THREE.Vector3();
+  let ax = 0, az = 0, top = 0;
+  for (const s of stand.sections) {
+    for (const [x, z] of s.footprint) b.expandByPoint(v.set(x, 0, z));
+    ax -= s.v[0]; az -= s.v[1];
+    top += Math.max(...s.rowTops.flat());
+  }
+  const target = b.getCenter(new THREE.Vector3());
+  target.y = top / stand.sections.length;
+  const size = b.getSize(new THREE.Vector3());
+  const diag = Math.hypot(size.x, size.z);
+  // エリアの向きがそろっていれば、コース側が画面の下に来るように回す
+  const aligned = Math.hypot(ax, az) / stand.sections.length > 0.3;
+  return {
+    target,
+    radius: THREE.MathUtils.clamp(diag * 1.9 * (MOBILE() ? 1.4 : 1), 110, 1800),
+    azimuth: aligned ? Math.atan2(ax, az) : undefined,
+  };
 }
 
 // ── 手順ごとの表示 ──
-const STEP_ORDER = ["map", "stand", "row", "checkout"];
+const STEP_ORDER = ["map", "area", "stand", "row", "checkout"];
 function renderSteps(step) {
   document.body.dataset.step = step;
-  const panelOpen = ["map", "stand", "row"].includes(step);
+  const panelOpen = ["map", "area", "stand", "row"].includes(step);
   const mobile = window.innerWidth <= 760;
   world.setViewShift(panelOpen && !mobile ? 200 : 0, panelOpen && mobile ? window.innerHeight * 0.22 : 0);
   const current = step === "seat" ? "row" : step === "done" ? "checkout" : step;
@@ -114,6 +144,14 @@ function paintScene() {
     stands.paint((u) => (u.standId === hover.standId ? "hover" : "normal"));
     return;
   }
+  if (st.step === "area") {
+    stands.paint((u) => {
+      if (u.standId !== st.standId) return u.standId === hover.standId ? "hover" : "dim";
+      return u.sectionId === hover.sectionId ? "active" : "normal";
+    });
+    seats.paint((sec, r, s) => (store.inCart(sec.id, r, s) ? "mine" : sec.id === hover.sectionId ? "pick" : null));
+    return;
+  }
   stands.paint((u) => (u.standId === st.standId ? "normal" : "dim"));
   if (!stand) return;
   seats.paint((sec, r, s) => {
@@ -132,6 +170,7 @@ function paintScene() {
 function renderPanel() {
   const { st, stand, section } = current();
   if (st.step === "map") panel.innerHTML = mapPanel(data.stands);
+  else if (st.step === "area") panel.innerHTML = areaPanel(stand);
   else if (st.step === "stand") panel.innerHTML = standPanel(stand, section);
   else if (st.step === "row") panel.innerHTML = rowPanel(stand, section, st.row);
 }
@@ -162,64 +201,94 @@ store.subscribe((st, prev) => {
 });
 
 // ── 手順の移動 ──
+// いまカメラが寄っているエリア（同じエリアの中で列・席を選ぶあいだはカメラを動かさない）
+let viewedSectionId = null;
+
 function goHero() {
   closeModal();
+  viewedSectionId = null;
   store.update({ step: "hero", standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
-  rig.flyToOrbit({ target: CENTER, radius: TOP_RADIUS, polar: 0.0001, azimuth: 0.35, duration: 1.6 })
+  labels.showSections(null);
+  rig.flyToOrbit({ target: CENTER, radius: TOP_RADIUS, polar: 0.0001, azimuth: 0.35, duration: 1.0 })
     .then(() => rig.setDrift(CENTER, TOP_RADIUS));
 }
 
 function goMap({ fromHero = false } = {}) {
   closeModal();
-  store.update({ step: "map", row: null, seat: null });
+  viewedSectionId = null;
+  hover.sectionId = null;
+  store.update({ step: "map", standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
-  // トップの真上視点から、一度大きく傾けて立体感を見せ、少し傾いた地図の視点に落ち着く
+  labels.showSections(null);
+  // 地図もトップと同じ真上からの視点。トップからはカメラを動かさず（右パネルが出る分だけ中心がすっとずれる）、
+  // スタンドから戻るときはドローンで真上の高さへ戻る
   const sph = rig.spherical;
   rig.flyToOrbit({
     target: CENTER,
-    radius: TOP_RADIUS * (window.innerWidth <= 760 ? 1.55 : 1.12),
-    polar: 0.28,
-    azimuth: fromHero ? sph.azimuth - 0.55 : sph.azimuth,
-    bump: fromHero ? 0.75 : 0,
-    duration: fromHero ? 3.0 : 1.6,
+    radius: TOP_RADIUS * (MOBILE() ? 1.3 : 1),
+    polar: 0.0001,
+    azimuth: sph.azimuth,
+    duration: fromHero ? 0.6 : undefined,
+    drone: !fromHero,
     limits: { maxPolar: 0.8, minDistance: 350, maxDistance: 7000 },
   });
 }
 
-function pickStand(standId, sectionId) {
+// 場所（スタンド）を選ぶ → そのスタンドの上空からエリアを選ぶ
+function pickStand(standId) {
   const stand = standById.get(standId);
   if (!stand) return;
-  const section = stand.sections.find((s) => s.id === sectionId) ?? stand.sections[Math.floor(stand.sections.length / 2)];
-  hover.standId = null; hover.row = null;
+  viewedSectionId = null;
+  hover.standId = null; hover.sectionId = null; hover.row = null; hover.seat = null;
   labels.setHover(null);
   seats.show(stand);
-  store.update({ step: "stand", standId: stand.id, sectionId: section.id, row: null, seat: null });
-  const { width } = sectionSize(section);
+  labels.showSections(stand);
+  store.update({ step: "area", standId: stand.id, sectionId: null, row: null, seat: null });
+  const f = standFrame(stand);
   rig.flyToOrbit({
-    target: sectionCenter(section),
-    radius: THREE.MathUtils.clamp(width * 1.6, 55, 160),
-    polar: 1.08,
-    azimuth: trackSideAzimuth(section),
-    duration: 2.0,
-    limits: { maxPolar: 1.5, minDistance: 12, maxDistance: 900 },
+    target: f.target,
+    radius: f.radius,
+    polar: 0.3,
+    azimuth: f.azimuth,
+    drone: true,
+    limits: { maxPolar: 1.0, minDistance: 30, maxDistance: 3000 },
   });
 }
 
+// エリアを選ぶ → そのエリアにズームインして列を選ぶ
+function pickArea(sectionId) {
+  const { stand } = current();
+  const section = stand?.sections.find((s) => s.id === sectionId);
+  if (!section || availableInSection(section) === 0) return false;
+  hover.sectionId = null; hover.row = null; hover.seat = null;
+  labels.setSectionHover(null);
+  store.update({ step: "stand", sectionId: section.id, row: null, seat: null });
+  showArea(section);
+  return true;
+}
+
+// エリアを斜め上（コース側）から見る視点。すでに寄っていれば動かさない
+function showArea(section) {
+  if (viewedSectionId === section.id) return;
+  viewedSectionId = section.id;
+  const { width, depth } = sectionSize(section);
+  rig.flyToOrbit({
+    target: sectionCenter(section),
+    radius: THREE.MathUtils.clamp(Math.max(width, depth * 1.3) * 1.5, 40, 120) * (MOBILE() ? 1.35 : 1),
+    polar: 0.8,
+    azimuth: trackSideAzimuth(section),
+    drone: true,
+    limits: { maxPolar: 1.5, minDistance: 6, maxDistance: 900 },
+  });
+}
+
+// 列を選ぶ（カメラはエリアを見たまま。席を選んだら席へ移動する）
 function pickRow(row) {
   const { section } = current();
   hover.row = null; hover.seat = null;
   store.update({ step: "row", row, seat: null });
-  const p = seatPosition(section, row, Math.floor(section.seatsPerRow / 2));
-  const { width } = sectionSize(section);
-  rig.flyToOrbit({
-    target: new THREE.Vector3(p.x, p.y + 0.6, p.z),
-    radius: THREE.MathUtils.clamp(width * 1.8, 38, 85),
-    polar: 1.05,
-    azimuth: trackSideAzimuth(section),
-    duration: 1.4,
-    limits: { maxPolar: 1.5, minDistance: 6, maxDistance: 600 },
-  });
+  showArea(section);
 }
 
 function pickSeat(seat) {
@@ -228,6 +297,7 @@ function pickSeat(seat) {
   if (isSold(section, st.row, seat)) return;
   hover.seat = null;
   tooltip.hidden = true;
+  viewedSectionId = null;
   store.update({ step: "seat", seat });
   const e = eyePosition(section, st.row, seat);
   const eye = new THREE.Vector3(e.x, e.y, e.z);
@@ -241,6 +311,14 @@ function backToRow() {
   const st = store.getState();
   if (st.row == null) return;
   pickRow(st.row);
+}
+
+function setSectionHover(id) {
+  if (hover.sectionId === id) return;
+  hover.sectionId = id;
+  labels.setSectionHover(id);
+  document.querySelectorAll(".area-list button").forEach((b) => b.classList.toggle("is-hover", b.dataset.section === id));
+  paintScene();
 }
 
 function setStandHover(id) {
@@ -260,6 +338,16 @@ function hit(e, objects) {
   ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, world.camera);
   return ray.intersectObjects(objects, false)[0];
+}
+
+// エリアを選ぶ手順で、マウスの下にあるエリア（または別のスタンド）
+function areaHit(e, st) {
+  const h = hit(e, [...stands.meshes, ...seats.meshes()]);
+  if (!h) return {};
+  const u = h.object.userData;
+  if (u.section) return { section: u.section };
+  if (u.standId === st.standId) return { section: standById.get(u.standId).sections.find((s) => s.id === u.sectionId) };
+  return { otherStand: u.standId };
 }
 
 function showTip(e, text) {
@@ -282,6 +370,16 @@ canvas.addEventListener("pointermove", (e) => {
     setStandHover(id);
     const s = standById.get(id);
     showTip(e, s && `${s.name}　${s.corner}付近　¥${yen(store.priceFor(s))}`);
+  } else if (st.step === "area") {
+    const a = areaHit(e, st);
+    setSectionHover(a.section?.id ?? null);
+    setStandHover(a.otherStand ?? null);
+    if (a.section) {
+      const n = availableInSection(a.section);
+      showTip(e, `${a.section.label}　${a.section.rows}列　${n === 0 ? "売り切れ" : `空席 ${yen(n)}`}`);
+    } else if (a.otherStand) {
+      showTip(e, `${standById.get(a.otherStand).name}に切り替える`);
+    } else showTip(e, null);
   } else if (st.step === "stand" || st.step === "row") {
     const h = hit(e, seats.meshes());
     if (!h) { showTip(e, null); if (hover.row !== null || hover.seat !== null) { hover.row = null; hover.seat = null; paintScene(); } return; }
@@ -303,14 +401,18 @@ canvas.addEventListener("pointerup", (e) => {
   const { st, section } = current();
   if (st.step === "map") {
     const h = hit(e, stands.meshes);
-    if (h) pickStand(h.object.userData.standId, h.object.userData.sectionId);
+    if (h) pickStand(h.object.userData.standId);
+  } else if (st.step === "area") {
+    const a = areaHit(e, st);
+    tooltip.hidden = true;
+    if (a.section && availableInSection(a.section) > 0) pickArea(a.section.id);
+    else if (a.otherStand) pickStand(a.otherStand);
   } else if (st.step === "stand" || st.step === "row") {
     const h = hit(e, seats.meshes());
     if (!h) return;
     const d = seats.decode(h);
     if (d.section.id !== section.id) {
-      store.update({ sectionId: d.section.id });
-      pickRow(d.row);
+      if (pickArea(d.section.id)) pickRow(d.row);
     } else if (st.step === "stand" || d.row !== st.row) {
       pickRow(d.row);
     } else {
@@ -327,11 +429,12 @@ document.addEventListener("click", (e) => {
   if (a === "home") { e.preventDefault(); goHero(); }
   else if (a === "start") goMap({ fromHero: true });
   else if (a === "pick-stand") pickStand(el.dataset.stand);
-  else if (a === "pick-section") { const { stand } = current(); pickStand(stand.id, el.dataset.section); }
+  else if (a === "pick-section") pickArea(el.dataset.section);
   else if (a === "pick-row") pickRow(Number(el.dataset.row));
   else if (a === "pick-seat") pickSeat(Number(el.dataset.seat));
   else if (a === "back-to-map") goMap();
-  else if (a === "back-to-stand") { const { stand, section } = current(); pickStand(stand.id, section.id); }
+  else if (a === "back-to-area") { const { stand } = current(); pickStand(stand.id); }
+  else if (a === "back-to-stand") { const { section } = current(); pickArea(section.id); }
   else if (a === "back-to-row") backToRow();
   else if (a === "add-to-cart") {
     const { st, stand, section } = current();
@@ -356,6 +459,8 @@ document.addEventListener("change", (e) => {
 document.addEventListener("pointerover", (e) => {
   const b = e.target.closest?.(".stand-list button");
   if (b) setStandHover(b.dataset.stand);
+  const ar = e.target.closest?.(".area-list button");
+  if (ar && store.getState().step === "area") setSectionHover(ar.dataset.section);
   const r = e.target.closest?.(".row-list button");
   if (r && store.getState().step === "stand") { hover.row = Number(r.dataset.row); paintScene(); }
   const s = e.target.closest?.(".seat-strip button");
@@ -369,4 +474,4 @@ paintScene();
 requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, pickStand, pickRow, pickSeat, goMap };
+window.gridview = { store, rig, data, pickStand, pickArea, pickRow, pickSeat, goMap };
