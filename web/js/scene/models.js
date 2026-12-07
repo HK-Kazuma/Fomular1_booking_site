@@ -1,0 +1,122 @@
+// Blender で作ったモデル（glTF）を、今の自動生成の建物と差し替える
+//
+// assets/models/models.json に並べたモデルを読む（無ければ何もしない）：
+//   {
+//     "models": [{
+//       "id": "pit-building",
+//       "file": "pit-building.glb",
+//       "replaces": ["123456"],   // 隠す建物のID（structures.json の buildings[].id ＝ OSM の way の番号）
+//       "position": [0, 0, 0],    // 省略可。Blender で「原点＝サーキット中心、高さ＝標高」で作ったなら不要
+//       "rotation": 0,            // 省略可。上から見て反時計回りの角度（度）
+//       "scale": 1,               // 省略可
+//       "near": 1200,             // 省略可。カメラがこの距離(m)より近いときだけモデル、遠いときは今の箱
+//       "castShadow": true        // 省略可。false なら影を落とさない（影の描き直しが軽くなる）
+//     }]
+//   }
+//
+// 座標：Blender の X＝東、Y＝北、Z＝上（メートル）。glTF に「+Y が上」で書き出すと、そのままサイトの座標になる。
+// 読み込み：near があるモデルは、近づいたとき（near の1.5倍）に初めて読む。無いモデルは起動のあとすぐ読む。
+// 読み込むまで・遠くにいるあいだは、structures.js が残しておいた今の形（proxy）を見せる。
+import * as THREE from "three";
+
+const BASE = "assets/models/";
+const PREFETCH = 1.5;     // near のこの倍の距離まで近づいたら読み始める
+const HYSTERESIS = 1.05;  // 境目でモデルと箱が行ったり来たりしないように
+
+// glTF の読み込み部品（約200KB）は、モデルを初めて読むときに読む（モデルが無ければ読まない）
+let loader = null;
+function gltfLoader(renderer) {
+  loader ??= (async () => {
+    const [{ GLTFLoader }, { KTX2Loader }, { MeshoptDecoder }] = await Promise.all([
+      import("three/addons/loaders/GLTFLoader.js"),
+      import("three/addons/loaders/KTX2Loader.js"),
+      import("three/addons/libs/meshopt_decoder.module.js"),
+    ]);
+    const ktx2 = new KTX2Loader().setTranscoderPath("vendor/addons/libs/basis/").detectSupport(renderer);
+    return new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+  })();
+  return loader;
+}
+
+export function createModels(data, world, proxies) {
+  const group = new THREE.Group();
+  group.name = "models";
+  const list = data.models?.models ?? [];
+  const aniso = Math.min(8, world.renderer.capabilities.getMaxAnisotropy());
+  const camPos = new THREE.Vector3();
+
+  const entries = list.map((m) => {
+    const proxyList = (m.replaces ?? []).map((id) => proxies.get(String(id))).filter(Boolean);
+    // 距離を測る中心：差し替える建物の中心（無ければ position）
+    const box = new THREE.Box3();
+    for (const p of proxyList) box.expandByObject(p);
+    const center = box.isEmpty() ? new THREE.Vector3(...(m.position ?? [0, 0, 0])) : box.getCenter(new THREE.Vector3());
+    return { m, proxyList, center, object: null, state: "idle", showing: false };
+  });
+
+  function place(obj, m) {
+    const [x = 0, y = 0, z = 0] = m.position ?? [];
+    obj.position.set(x, y, z);
+    obj.rotation.y = THREE.MathUtils.degToRad(m.rotation ?? 0);
+    obj.scale.setScalar(m.scale ?? 1);
+    obj.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = m.castShadow !== false;
+      o.receiveShadow = true;
+      for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+        for (const v of Object.values(mat)) if (v?.isTexture) v.anisotropy = aniso;
+      }
+    });
+  }
+
+  async function load(e) {
+    e.state = "loading";
+    try {
+      const gltf = await (await gltfLoader(world.renderer)).loadAsync(BASE + e.m.file);
+      e.object = gltf.scene;
+      e.object.name = e.m.id;
+      place(e.object, e.m);
+      e.object.visible = false;
+      group.add(e.object);
+      e.state = "ready";
+      if (!e.m.near) show(e, true);   // 距離で切り替えないモデルは、読めたらすぐ見せる
+      else update();
+    } catch (err) {
+      e.state = "failed";   // 今の形のまま
+      console.warn(`モデル ${e.m.file} を読み込めませんでした`, err);
+    }
+  }
+
+  function show(e, on) {
+    if (e.showing === on || !e.object) return;
+    e.showing = on;
+    e.object.visible = on;
+    for (const p of e.proxyList) p.visible = !on;
+    world.invalidate();   // 形が変わったので影とAOを描き直す
+    world.wake();
+  }
+
+  function update() {
+    camPos.setFromMatrixPosition(world.camera.matrixWorld);
+    for (const e of entries) {
+      if (!e.m.near) continue;
+      const d = camPos.distanceTo(e.center);
+      if (e.state === "idle" && d < e.m.near * PREFETCH) load(e);
+      if (e.state !== "ready") continue;
+      if (!e.showing && d < e.m.near) show(e, true);
+      else if (e.showing && d > e.m.near * HYSTERESIS) show(e, false);
+    }
+  }
+
+  if (entries.length) {
+    world.onFrame(() => update());
+    // 距離で切り替えないモデルは、最初の画面が出てから読む（起動を遅くしない）
+    setTimeout(() => { for (const e of entries) if (!e.m.near) load(e); }, 0);
+  }
+
+  return {
+    group,
+    // 動作確認用：各モデルの状態（idle / loading / ready / failed）と、いまモデルを見せているか
+    status: () => entries.map((e) => ({ id: e.m.id, state: e.state, showing: e.showing })),
+  };
+}

@@ -34,6 +34,41 @@ python -m http.server 8000
 - 木：400m 四方のかたまりに分け、画面の外のかたまりは描かない
 - 形が変わる操作（屋根を外すなど）のあとは `world.invalidate()` で影とAOを描き直す。演出中は `world.wake()` で60コマ/秒にする
 
+### 負荷を測る
+
+URL に `?stats` を付ける（http://localhost:8000/?stats）か、画面で Shift+D を押すと、右下に計測が出る（`js/ui/stats.js`）。
+
+- 描く回数・三角形：1コマぶん（影の地図・AO・仕上げの描き直しを含む）。「止まっている」は影とAOを使い回したコマ、「動いている」は全部描き直したコマ
+- CPU：1コマを描く命令を出すのにかかった時間（GPU の時間は測れないので目安）
+- GPUメモリ（推定）：形と画像の大きさの合計（影の地図・AOの作業領域は含まない）
+- 部品ごと：地形・コース・スタンド・建物・周辺・航空写真・モデルごとの三角形の数と画像の大きさ
+
+モデルを足すときは、足す前と後でこの数字を比べる。
+
+## Blender のモデルに差し替える
+
+自動生成の建物（箱）を、Blender で作ったモデル（glTF）と差し替えられる（`js/scene/models.js`）。
+
+1. 下敷きを書き出す：`cd pipeline && python blender_ref.py ピットビル`（名前か ID。`--radius 200` でまわりの範囲）
+   → `pipeline/cache/blender_ref/ref_<ID>.glb`。サイトと同じ座標の、地形＋航空写真＋今の箱（差し替える建物はオレンジ）
+2. Blender で「ファイル → インポート → glTF」で下敷きを読み、その上でモデルを作る（X＝東、Y＝北、Z＝上・標高、単位 m）
+3. 下敷きを除いてモデルだけを glTF（.glb、+Y が上）で書き出し、`web/assets/models/` に置く
+4. `web/assets/models/models.json` に足す：
+
+```json
+{ "models": [
+  { "id": "pit-building", "file": "pit-building.glb", "replaces": ["184422099"], "near": 1200 }
+] }
+```
+
+- `replaces`：隠す建物の ID（下敷きを書き出したときに表示される）。ほかに `position`・`rotation`（度）・`scale`・`castShadow` も書ける
+- `near`：カメラがこの距離(m)より近いときだけモデルを見せ、遠いときは今の箱に戻す。近づくまで読み込みもしない。書かなければ起動のあとすぐ読む
+- 読み込めなかったときは、今の箱のまま（コンソールに警告が出る）
+
+重くしないための目安（ノートPC向け）：1棟あたり三角形5千〜3万、材質2〜3個、画像は 1024〜2048 を1〜2枚。
+書き出したあと [gltf-transform](https://gltf-transform.dev/) で形（meshopt）と画像（KTX2）を圧縮すると、
+ダウンロードも GPU メモリも小さくなる（読み込み側は meshopt・KTX2 に対応済み。Draco には未対応）。
+
 ## 地図データを作り直す
 
 ```bash
@@ -44,6 +79,7 @@ python build.py   # web/assets/ に scene.json・stands.json・terrain.bin・str
 python structures.py   # 建物・設置物（structures.json）だけを作り直すとき
 python surroundings.py # 木・道路・観覧車・地面の色分け（surroundings.json・landcover.bin）だけを作り直すとき
 python ortho.py        # 航空写真の切り分け（ortho/・ortho.json）だけを作り直すとき
+python blender_ref.py ピットビル  # Blender 用の下敷き（上の「Blender のモデルに差し替える」）
 ```
 
 ## フォルダ構成
@@ -65,6 +101,7 @@ pipeline/            Python：地図データ → ブラウザ用データ
   racing.py          ⑨ 走行ライン（曲率最小）と縁石の位置（ラインがコースの端を使うコーナーの頂点・入口・出口）
   ortho.py           ⑩ 航空写真：地形の格子に合わせて996m四方（0.5m/ピクセル）ずつに切り直す。
                      建物の屋根の色もここから取る（輪郭の1m内側の色から、影と反射を除いて平均）
+  blender_ref.py     ⑪ Blender 用の下敷き：1棟のまわりの地形＋航空写真＋今の箱を、サイトと同じ座標の .glb に
 web/
   index.html, css/style.css
   js/main.js         起動・手順の切り替え・クリック処理
@@ -73,11 +110,12 @@ web/
                      structures（建物・金網・ピットウォール・スタートの門・グリッド・看板・屋根）
                      surroundings（木・道路・観覧車・タンク）
                      ortho（航空写真の下敷き。左上の「航空写真」で切り替え、つまみで濃さを変える）
+                     models（Blender のモデルとの差し替え。assets/models/models.json）
   js/camera/rig.js   カメラの移動（地図・スタンド・席視点）
   js/booking/        store（予約状態）/ seatGeometry（席⇔座標）/ availability（架空の空席）
-  js/ui/             panel / labels / modal
+  js/ui/             panel / labels / modal / stats（描画の負荷の計測）
   assets/            build.py の出力
-  vendor/            Three.js r170（MIT）
+  vendor/            Three.js r170（MIT）。glTF の読み込み（GLTFLoader・KTX2・meshopt）も同梱（addons/libs/LICENSES.md）
 ```
 
 ## データの出典

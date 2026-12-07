@@ -10,6 +10,8 @@ import { createCars } from "./scene/cars.js";
 import { createStructures } from "./scene/structures.js";
 import { createSurroundings } from "./scene/surroundings.js";
 import { createOrthoOverlay } from "./scene/ortho.js";
+import { createModels } from "./scene/models.js";
+import { createStats } from "./ui/stats.js";
 import { createRig } from "./camera/rig.js";
 import { createLabels } from "./ui/labels.js";
 import { mapPanel, areaPanel, standPanel, rowPanel, yen } from "./ui/panel.js";
@@ -30,7 +32,8 @@ setSeatSpec(data.scene.seatSpec);
 
 // ── 3Dシーンを組み立てる ──
 const world = createWorld(canvas);
-world.scene.add(createTerrain(data));
+const terrain = createTerrain(data);
+world.scene.add(terrain);
 const track = createTrack(data);
 world.scene.add(track.group);
 const stands = createStands(data);
@@ -43,8 +46,19 @@ world.scene.add(surroundings.group);
 world.onFrame((dt) => surroundings.update(dt));
 const photo = createOrthoOverlay(data, world);
 world.scene.add(photo.group);
+const models = createModels(data, world, structures.proxies);
+world.scene.add(models.group);
 createCars(world, track.path);
 const rig = createRig(world, canvas);
+// 部品の名前（描画の負荷の計測で、部品ごとに数えるため）。名前の無い物（車・席など）は「その他」
+terrain.name = "地形";
+track.group.name = "コース";
+stands.group.name = "スタンド";
+structures.group.name = "建物・設置物";
+surroundings.group.name = "周辺";
+photo.group.name = "航空写真";
+models.group.name = "モデル";
+const stats = createStats(world);
 
 // 影とAOを「いま見ている場所・距離」に合わせる
 const fwd = new THREE.Vector3();
@@ -502,4 +516,4 @@ paintScene();
 requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, photo, pickStand, pickArea, pickRow, pickSeat, goMap };
+window.gridview = { store, rig, data, photo, models, stats, pickStand, pickArea, pickRow, pickSeat, goMap };

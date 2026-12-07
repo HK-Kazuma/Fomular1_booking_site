@@ -248,6 +248,20 @@ body[data-step="seat"] .seat-hud { display: block; }
 .photo-toggle input[type="range"] { width: 96px; accent-color: var(--purple); }
 body[data-step="seat"] .photo-toggle { top: 132px; }
 
+/* ── 描画の負荷の計測（?stats または Shift+D） ───────────────── */
+.stats {
+  position: fixed; right: 12px; bottom: 28px; z-index: 25; pointer-events: none;
+  background: rgba(30, 42, 50, .86); color: #e9eef0; border-radius: var(--r-small);
+  padding: 8px 10px; font: 11px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+.stats[hidden] { display: none; }
+.stats-head { font-weight: 700; margin-bottom: 4px; }
+.stats table { border-collapse: collapse; }
+.stats th { text-align: left; font-weight: 400; color: #aab6bc; padding-right: 10px; }
+.stats td { text-align: right; padding-left: 10px; }
+.stats-sub { margin: 4px 0; color: #aab6bc; }
+.stats-parts { margin-top: 2px; border-top: 1px solid rgba(255, 255, 255, .15); }
+
 .attribution { position: fixed; left: 12px; bottom: 8px; font-size: 10px; color: var(--ink-soft); z-index: 3; }
 .loading {
   position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--paper);

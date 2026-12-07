@@ -27,6 +27,7 @@ export function createWorld(canvas) {
   renderer.shadowMap.autoUpdate = false;   // 必要なときだけ needsUpdate で描き直す
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
+  renderer.info.autoReset = false;          // 1コマぶん（影・AO・仕上げを含む）をまとめて数える（計測用）
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PAPER);
@@ -109,6 +110,7 @@ export function createWorld(canvas) {
   setAoScale(2000);
 
   const frameFns = new Set();
+  const renderedFns = new Set();   // 描いた直後に呼ぶ（計測用）
   const clock = new THREE.Clock();
 
   // 右パネルが出ているときは、描画の中心を左にずらしてパネルに隠れないようにする
@@ -193,12 +195,20 @@ export function createWorld(canvas) {
     if (forceRedraw) renderer.shadowMap.needsUpdate = true;
     aoReuse = !moved && !forceRedraw;
     forceRedraw = false;
+    const shadow = renderer.shadowMap.needsUpdate;
+    renderer.info.reset();
+    const t0 = now();
     composer.render(dt);
+    if (renderedFns.size) {
+      const frame = { t, cpuMs: now() - t0, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, shadow, aoFull: !aoReuse };
+      for (const fn of renderedFns) fn(frame);
+    }
   });
 
   return {
     renderer, scene, camera, sun,
     onFrame: (fn) => frameFns.add(fn),
+    onRendered: (fn) => { renderedFns.add(fn); return () => renderedFns.delete(fn); },
     wake,                                        // しばらく60コマ/秒で描く（演出・操作中）
     invalidate: () => { forceRedraw = true; },   // 形が変わった（屋根を外した等）：影とAOを描き直す
     setViewShift: (x, y = 0) => { shift.target = x; shift.targetY = y; },

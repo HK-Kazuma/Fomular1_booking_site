@@ -160,32 +160,46 @@ function tint(geo, roof, wall = WALL_COLOR) {
 }
 
 // ── OSM の建物 ──
-function buildings(struct, ground, parts) {
+// Blender のモデルに差し替える建物（models.json の replaces）は、まとめずに1棟ずつの塊にしておく。
+// モデルを読み込むまでの代わり、遠くから見るときの軽い形として使い、models.js が出し入れする
+function buildings(struct, ground, parts, replaced, proxies) {
   for (const b of struct.buildings) {
-    const ring = b.footprint;
-    const gs = ring.map(([x, z]) => ground(x, z));
-    const minG = Math.min(...gs), maxG = Math.max(...gs);
-    const top = Math.max(minG + b.height, maxG + Math.min(b.height, 2.5));
-    const roofColor = b.roofColor ? new THREE.Color(b.roofColor) : null;   // 16進の色は sRGB → 描画用の色に直る
-    try {
-      if (b.kind === "canopy") {
-        // 屋根だけの建物（駐輪場・売店の屋根など）：屋根板と柱
-        const slabGeo = extrude(ring, top - 0.4, top);
-        if (roofColor) parts.add("tinted", tint(slabGeo, roofColor, roofColor));
-        else parts.add("roof", slabGeo);
-        for (const [x, z] of ring.length <= 8 ? ring : ring.filter((_, i) => i % 2 === 0)) {
-          const g = ground(x, z);
-          parts.add("steel", box(0.3, top - g, 0.3, x, (top + g) / 2, z));
-        }
-        continue;
-      }
-      const body = extrude(ring, minG - 1, top);
-      if (roofColor) parts.add("tinted", tint(body, roofColor));
-      else parts.add("building", body);
-      if (b.kind === "pit") pitFacade(b, top, ground, parts);
-    } catch {
-      // 形が壊れている（自己交差など）ものは飛ばす
+    const own = replaced.has(String(b.id));
+    const target = own ? collector() : parts;
+    buildingParts(b, ground, target);
+    if (own) {
+      const g = new THREE.Group();
+      g.name = `proxy-${b.id}`;
+      target.build(g);
+      proxies.set(String(b.id), g);
     }
+  }
+}
+
+function buildingParts(b, ground, parts) {
+  const ring = b.footprint;
+  const gs = ring.map(([x, z]) => ground(x, z));
+  const minG = Math.min(...gs), maxG = Math.max(...gs);
+  const top = Math.max(minG + b.height, maxG + Math.min(b.height, 2.5));
+  const roofColor = b.roofColor ? new THREE.Color(b.roofColor) : null;   // 16進の色は sRGB → 描画用の色に直る
+  try {
+    if (b.kind === "canopy") {
+      // 屋根だけの建物（駐輪場・売店の屋根など）：屋根板と柱
+      const slabGeo = extrude(ring, top - 0.4, top);
+      if (roofColor) parts.add("tinted", tint(slabGeo, roofColor, roofColor));
+      else parts.add("roof", slabGeo);
+      for (const [x, z] of ring.length <= 8 ? ring : ring.filter((_, i) => i % 2 === 0)) {
+        const g = ground(x, z);
+        parts.add("steel", box(0.3, top - g, 0.3, x, (top + g) / 2, z));
+      }
+      return;
+    }
+    const body = extrude(ring, minG - 1, top);
+    if (roofColor) parts.add("tinted", tint(body, roofColor));
+    else parts.add("building", body);
+    if (b.kind === "pit") pitFacade(b, top, ground, parts);
+  } catch {
+    // 形が壊れている（自己交差など）ものは飛ばす
   }
 }
 
@@ -628,9 +642,12 @@ export function createStructures(data, path) {
   const ground = data.groundHeight;
   const struct = data.structures;
   const parts = collector();
+  const replaced = new Set((data.models?.models ?? []).flatMap((m) => m.replaces ?? []).map(String));
+  const proxies = new Map();
 
   if (struct) {
-    buildings(struct, ground, parts);
+    buildings(struct, ground, parts, replaced, proxies);
+    for (const g of proxies.values()) group.add(g);
     barriers(struct, ground, parts);
     towers(struct, ground, path, parts);
   }
@@ -642,6 +659,7 @@ export function createStructures(data, path) {
 
   return {
     group,
+    proxies,   // Blender のモデルに差し替える建物の、今の形（建物のID → 塊）
     // 上から席を選ぶあいだは、選んだスタンドの屋根を外して席が見えるようにする
     hideRoof(standId) { for (const [id, g] of roofs) g.visible = id !== standId; },
   };
