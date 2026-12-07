@@ -150,6 +150,11 @@ export function createTrack({ scene: data }) {
     const pit = new THREE.Mesh(ribbon(pp, ps, false, () => half, () => -half, 0.08), ASPHALT);
     pit.receiveShadow = true;
     group.add(pit);
+    // ピットレーンの両端の白線
+    for (const sign of [1, -1]) {
+      const edge = () => sign * (half - 0.25);
+      group.add(new THREE.Mesh(ribbon(pp, ps, false, edge, () => edge() - sign * 0.2, 0.12), PAINT));
+    }
   }
 
   return { group, path: createPath(points) };

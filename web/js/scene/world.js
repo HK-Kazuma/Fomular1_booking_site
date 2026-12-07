@@ -60,6 +60,13 @@ export function createWorld(canvas) {
   const ao = new GTAOPass(scene, camera, 1, 1);
   ao.output = GTAOPass.OUTPUT.Default;
   ao.blendIntensity = 0.9;
+  // 透ける物（金網など userData.noAO）は、陰の計算では無いものとして扱う。
+  // そうしないと網が板として扱われ、向こう側の陰が消えて縁に黒いにじみが出る
+  const hideForAo = ao.overrideVisibility.bind(ao);
+  ao.overrideVisibility = () => {
+    hideForAo();
+    scene.traverse((o) => { if (o.userData.noAO) o.visible = false; });
+  };
   composer.addPass(ao);
   composer.addPass(new OutputPass());
 

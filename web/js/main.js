@@ -7,6 +7,7 @@ import { createTrack } from "./scene/track.js";
 import { createStands } from "./scene/stands.js";
 import { createSeats } from "./scene/seats.js";
 import { createCars } from "./scene/cars.js";
+import { createStructures } from "./scene/structures.js";
 import { createRig } from "./camera/rig.js";
 import { createLabels } from "./ui/labels.js";
 import { mapPanel, areaPanel, standPanel, rowPanel, yen } from "./ui/panel.js";
@@ -33,6 +34,8 @@ world.scene.add(track.group);
 const stands = createStands(data);
 world.scene.add(stands.group);
 const seats = createSeats(world);
+const structures = createStructures(data, track.path);
+world.scene.add(structures.group);
 createCars(world, track.path);
 const rig = createRig(world, canvas);
 
@@ -194,6 +197,8 @@ function renderHud() {
 
 store.subscribe((st, prev) => {
   if (st.step !== prev.step) renderSteps(st.step);
+  // 上から席を選ぶあいだは、選んだスタンドの屋根を外す（席に座ったら戻す）
+  structures.hideRoof(["area", "stand", "row"].includes(st.step) ? st.standId : null);
   if (st.cart !== prev.cart) renderCartCount();
   renderPanel();
   renderHud();

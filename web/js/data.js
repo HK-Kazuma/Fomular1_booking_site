@@ -2,12 +2,14 @@
 // scene.json … 地形の範囲、コース中心線、ピットレーン、席の寸法
 // stands.json … スタンドとエリア（席の枠組み）
 // terrain.bin … 地形の高さ（Float32 の格子）
+// structures.json … 建物・壁・タイヤバリア・タワー（無くても動く）
 
 export async function loadAssets(base = "assets/") {
-  const [scene, stands, terrainBuf] = await Promise.all([
+  const [scene, stands, terrainBuf, structures] = await Promise.all([
     fetch(base + "scene.json").then((r) => r.json()),
     fetch(base + "stands.json").then((r) => r.json()),
     fetch(base + "terrain.bin").then((r) => r.arrayBuffer()),
+    fetch(base + "structures.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   const heights = new Float32Array(terrainBuf);
   const t = scene.terrain;
@@ -28,5 +30,5 @@ export async function loadAssets(base = "assets/") {
     for (const section of stand.sections) sectionIndex.set(section.id, { stand, section });
   }
 
-  return { scene, stands, heights, groundHeight, sectionIndex };
+  return { scene, stands, heights, groundHeight, sectionIndex, structures };
 }
