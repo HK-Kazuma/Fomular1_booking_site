@@ -55,6 +55,8 @@ export function createRig(world, canvas) {
   controls.dampingFactor = 0.08;
   controls.screenSpacePanning = false;
   controls.enabled = false;
+  // 回転・ズームの慣性で動いているあいだも60コマ/秒で描く
+  controls.addEventListener("change", () => { if (mode === "orbit") world.wake(200); });
 
   let mode = "drift";
   let flight = null;
@@ -258,6 +260,7 @@ export function createRig(world, canvas) {
     const real = Math.min((now - last) / 1000, 0.25); // 描画が重くても演出の長さは実時間で守る
     last = now;
     if (flight) {
+      world.wake(200);   // 飛んでいるあいだは60コマ/秒
       flight.t += real / flight.duration;
       const t = Math.min(1, flight.t);
       flight.step(ease(t), t);

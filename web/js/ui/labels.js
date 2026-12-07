@@ -28,6 +28,7 @@ export function createLabels(world, stands, groundHeight, { onPick, onHover, onP
   // エリアのラベル（スタンドを選んだときに作り直す）
   let sectionItems = [];
   function showSections(stand) {
+    lastView.fill(NaN);   // 新しいラベルは次のコマで必ず置く
     for (const it of sectionItems) it.el.remove();
     sectionItems = [];
     if (!stand) return;
@@ -53,10 +54,25 @@ export function createLabels(world, stands, groundHeight, { onPick, onHover, onP
       it.el.style.top = `${((1 - v.y) / 2) * h}px`;
     }
   }
+  // カメラ・画面の大きさ・手順が前のコマと同じなら置き直さない（無駄なページの再計算を省く）
+  const lastView = new Float64Array(35).fill(NaN);
+  let lastStep = "";
+  function viewSame(step) {
+    const a = world.camera.matrixWorld.elements, b = world.camera.projectionMatrix.elements;
+    let same = step === lastStep && lastView[32] === window.innerWidth && lastView[33] === window.innerHeight;
+    for (let i = 0; i < 16; i++) {
+      if (lastView[i] !== a[i] || lastView[16 + i] !== b[i]) same = false;
+      lastView[i] = a[i]; lastView[16 + i] = b[i];
+    }
+    lastView[32] = window.innerWidth; lastView[33] = window.innerHeight; lastStep = step;
+    return same;
+  }
   world.onFrame(() => {
     const step = document.body.dataset.step;
+    if (step !== "map" && step !== "area") { lastStep = step; return; }
+    if (viewSame(step)) return;
     if (step === "map") place(items);
-    else if (step === "area") place(sectionItems);
+    else place(sectionItems);
   });
 
   return {

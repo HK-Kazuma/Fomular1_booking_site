@@ -4,6 +4,11 @@
 //   1. GTAO（アンビエントオクルージョン）… 物が接する所・へこんだ所に柔らかい陰を入れる
 //   2. 影の範囲を見ている場所に合わせて動かす … 近づくほど影がくっきりする
 //   3. 空の光＋太陽の2灯 … 面の向きごとに明るさが変わり、形が読める
+//
+// 電池を減らす工夫（見た目は変えない）：
+//   ・描くのは最大60コマ/秒。操作していないときは30、しばらく触らない・別の窓を見ているときは15〜10
+//   ・影は「影の範囲が変わったとき」だけ描き直す（＋観覧車のために2秒ごと）
+//   ・AO はカメラが止まっているあいだは前の結果を使い回す（重ねる処理だけ毎回）
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -14,11 +19,12 @@ export const PAPER = 0xe4e6e3;
 const SUN_DIR = new THREE.Vector3(-0.55, 0.78, 0.3).normalize();
 
 export function createWorld(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "default" });
   const dpr = Math.min(window.devicePixelRatio, 1.75);
   renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;   // 必要なときだけ needsUpdate で描き直す
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
 
@@ -27,6 +33,7 @@ export function createWorld(canvas) {
   scene.fog = new THREE.Fog(PAPER, 6000, 15000);
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.3, 20000);
+  let forceRedraw = true;   // 次のコマで影とAOを必ず描き直す
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0xc2c6c1, 1.6));
   const sun = new THREE.DirectionalLight(0xfffcf5, 2.6);
@@ -37,12 +44,17 @@ export function createWorld(canvas) {
   scene.add(sun, sun.target);
 
   // 影を落とす範囲：focus を中心に size m 四方
+  const lastShadow = { x: NaN, y: NaN, z: NaN, s: NaN };
   function setShadowFocus(focus, size) {
     const s = THREE.MathUtils.clamp(size, 40, 1600);
     // 影の格子と1テクセル単位でそろえて、カメラが動いても影がちらつかないようにする
     const texel = (2 * s) / sun.shadow.mapSize.x;
     const fx = Math.round(focus.x / texel) * texel;
     const fz = Math.round(focus.z / texel) * texel;
+    // 範囲が前と同じなら描き直さない（止まっているあいだ影の計算はゼロ）
+    if (fx === lastShadow.x && fz === lastShadow.z && s === lastShadow.s && Math.abs(focus.y - lastShadow.y) < texel) return;
+    lastShadow.x = fx; lastShadow.y = focus.y; lastShadow.z = fz; lastShadow.s = s;
+    renderer.shadowMap.needsUpdate = true;
     sun.target.position.set(fx, focus.y, fz);
     sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 3000);
     const c = sun.shadow.camera;
@@ -67,6 +79,20 @@ export function createWorld(canvas) {
     hideForAo();
     scene.traverse((o) => { if (o.userData.noAO) o.visible = false; });
   };
+  // カメラが動いていないときは、陰の計算（法線を描く・AO・ぼかし）を飛ばして前の結果を重ねるだけにする。
+  // 動く車は noAO なので、前の結果に車の陰が残ることはない
+  let aoReuse = false;
+  const fullAo = ao.render.bind(ao);
+  ao.render = (r, writeBuffer, readBuffer, dt, mask) => {
+    if (!aoReuse) return fullAo(r, writeBuffer, readBuffer, dt, mask);
+    const out = ao.renderToScreen ? null : writeBuffer;
+    ao.copyMaterial.uniforms.tDiffuse.value = readBuffer.texture;
+    ao.copyMaterial.blending = THREE.NoBlending;
+    ao.renderPass(r, ao.copyMaterial, out);
+    ao.blendMaterial.uniforms.intensity.value = ao.blendIntensity;
+    ao.blendMaterial.uniforms.tDiffuse.value = ao.pdRenderTarget.texture;
+    ao.renderPass(r, ao.blendMaterial, out);
+  };
   composer.addPass(ao);
   composer.addPass(new OutputPass());
 
@@ -76,6 +102,7 @@ export function createWorld(canvas) {
     const r = THREE.MathUtils.clamp(distance * 0.012, 0.35, 30);
     if (Math.abs(r - aoRadius) / Math.max(aoRadius, 0.01) < 0.08) return;
     aoRadius = r;
+    forceRedraw = true;
     ao.updateGtaoMaterial({ radius: r, distanceExponent: 1.6, thickness: r * 1.2, scale: 1.0, samples: 16, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
   }
@@ -100,11 +127,55 @@ export function createWorld(canvas) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     applyShift();
+    forceRedraw = true;
+    wake();
   }
+
+  // ── 描く間隔 ──
+  //   操作中・カメラ移動中 … 60コマ/秒（120Hz などの画面でもこれ以上は描かない）
+  //   見ているだけ        … 30コマ/秒（走る車・観覧車がなめらかに見える下限）
+  //   20秒触っていない    … 15コマ/秒
+  //   ほかの窓を見ている  … 10コマ/秒（タブが隠れたらブラウザが止める）
+  const now = () => performance.now();
+  let hotUntil = 0, lastInput = now(), nextFrame = 0;
+  function wake(ms = 700) {
+    const t = now();
+    hotUntil = Math.max(hotUntil, t + ms);
+    lastInput = t;
+    nextFrame = Math.min(nextFrame, t);   // 間引き中でも、次のコマからすぐ反応する
+  }
+  for (const ev of ["pointerdown", "pointermove", "wheel", "keydown", "touchstart"]) {
+    window.addEventListener(ev, () => wake(), { passive: true });
+  }
+  window.addEventListener("focus", () => wake());
+  function frameInterval(t) {
+    if (t < hotUntil) return 1000 / 60;
+    if (!document.hasFocus()) return 1000 / 10;
+    return t - lastInput > 20000 ? 1000 / 15 : 1000 / 30;
+  }
+
   window.addEventListener("resize", resize);
   resize();
 
-  renderer.setAnimationLoop(() => {
+  // カメラが前のコマから動いたか（AOを描き直すかどうか）
+  const lastView = new Float64Array(32);
+  function viewChanged() {
+    camera.updateMatrixWorld();
+    const a = camera.matrixWorld.elements, b = camera.projectionMatrix.elements;
+    let moved = false;
+    for (let i = 0; i < 16; i++) {
+      if (lastView[i] !== a[i] || lastView[16 + i] !== b[i]) moved = true;
+      lastView[i] = a[i]; lastView[16 + i] = b[i];
+    }
+    return moved;
+  }
+
+  let lastRefresh = 0;
+  renderer.setAnimationLoop((time) => {
+    const t = time ?? now();
+    if (t < nextFrame - 2) return;                        // まだ描く時刻でない（2ms の余裕）
+    const interval = frameInterval(t);
+    nextFrame = Math.max(nextFrame + interval, t);
     const dt = Math.min(clock.getDelta(), 0.1);
     if (Math.abs(shift.target - shift.now) > 0.5 || Math.abs(shift.targetY - shift.nowY) > 0.5) {
       const k = Math.min(1, dt * 4);
@@ -113,14 +184,23 @@ export function createWorld(canvas) {
       if (Math.abs(shift.target - shift.now) <= 0.5) shift.now = shift.target;
       if (Math.abs(shift.targetY - shift.nowY) <= 0.5) shift.nowY = shift.targetY;
       applyShift();
+      wake(200);
     }
     for (const fn of frameFns) fn(dt);
+    // 2秒ごとに影とAOを描き直す（観覧車がゆっくり回るぶん・見落とした変化の取りこぼし防止）
+    if (t - lastRefresh > 2000) { forceRedraw = true; lastRefresh = t; }
+    const moved = viewChanged();
+    if (forceRedraw) renderer.shadowMap.needsUpdate = true;
+    aoReuse = !moved && !forceRedraw;
+    forceRedraw = false;
     composer.render(dt);
   });
 
   return {
     renderer, scene, camera, sun,
     onFrame: (fn) => frameFns.add(fn),
+    wake,                                        // しばらく60コマ/秒で描く（演出・操作中）
+    invalidate: () => { forceRedraw = true; },   // 形が変わった（屋根を外した等）：影とAOを描き直す
     setViewShift: (x, y = 0) => { shift.target = x; shift.targetY = y; },
     setShadowFocus, setAoScale,
   };

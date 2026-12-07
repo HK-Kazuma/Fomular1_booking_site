@@ -1,5 +1,5 @@
 // サーキットの周り：木（広葉樹・針葉樹・低木）、道路、観覧車（サーキットホイール）、タンク・煙突
-// 木は数が多い（1万6千本ほど）ので、種類ごとに InstancedMesh で1回に描く
+// 木は数が多い（1万6千本ほど）ので、種類と場所のかたまりごとに InstancedMesh でまとめて描く
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -47,15 +47,23 @@ const TREE_SHAPES = [
 ];
 const LEAF = [0xa9bb98, 0x92a68c, 0xb3c1a1];   // 淡い緑（模型の木の色）
 
+// 木は 400m 四方のかたまりに分けて描く。1つの InstancedMesh だと
+// 画面の外（席の後ろ側など）の木まで毎回描くことになるので、かたまりごとに画面外なら飛ばす
+const TILE = 400;
 function trees(list, ground, group) {
-  const byKind = [[], [], []];
-  list.forEach((t, i) => byKind[t[3]].push(i));
+  const tiles = new Map();   // "種類:x:z" → 木の番号
+  list.forEach((t, i) => {
+    const key = `${t[3]}:${Math.floor(t[0] / TILE)}:${Math.floor(t[1] / TILE)}`;
+    if (!tiles.has(key)) tiles.set(key, []);
+    tiles.get(key).push(i);
+  });
+  const shapes = TREE_SHAPES.map((make) => make());
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const c = new THREE.Color();
-  byKind.forEach((ids, kind) => {
-    if (!ids.length) return;
-    const mesh = new THREE.InstancedMesh(TREE_SHAPES[kind](), TREE, ids.length);
+  for (const [key, ids] of tiles) {
+    const kind = Number(key.split(":")[0]);
+    const mesh = new THREE.InstancedMesh(shapes[kind], TREE, ids.length);
     ids.forEach((i, k) => {
       const [x, z, h] = list[i];
       const w = 0.85 + rand(i, 1) * 0.3;
@@ -66,10 +74,11 @@ function trees(list, ground, group) {
       c.setHex(LEAF[kind]).offsetHSL((rand(i, 3) - 0.5) * 0.04, 0, (rand(i, 4) - 0.5) * 0.14);
       mesh.setColorAt(k, c);
     });
+    mesh.computeBoundingSphere();   // かたまりの範囲（画面外判定に使う）
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
-  });
+  }
 }
 
 // 道路：折れ線を地面に沿った帯にする（地面より少し上に浮かせ、重なりのちらつきを防ぐ）

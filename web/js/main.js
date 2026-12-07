@@ -203,6 +203,7 @@ store.subscribe((st, prev) => {
   if (st.step !== prev.step) renderSteps(st.step);
   // 上から席を選ぶあいだは、選んだスタンドの屋根を外す（席に座ったら戻す）
   structures.hideRoof(["area", "stand", "row"].includes(st.step) ? st.standId : null);
+  world.invalidate();   // 屋根の有無などで影・陰が変わるので描き直す
   if (st.cart !== prev.cart) renderCartCount();
   renderPanel();
   renderHud();
