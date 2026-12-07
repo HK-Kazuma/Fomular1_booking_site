@@ -41,13 +41,113 @@ def resample(pts: np.ndarray, step: float, closed=False) -> np.ndarray:
     return out
 
 
-def track_centerline(osm):
-    """コース中心線（geojson）を4m間隔の点列に。幅は近くのOSMコース区間のwidthタグから取る。"""
+def gauss_closed_2d(pts: np.ndarray, sigma_pts: float) -> np.ndarray:
+    k = max(1, int(3 * sigma_pts))
+    x = np.arange(-k, k + 1)
+    w = np.exp(-0.5 * (x / sigma_pts) ** 2)
+    w /= w.sum()
+    pad = np.vstack([pts[-k:], pts, pts[:k]])
+    return np.c_[np.convolve(pad[:, 0], w, "valid"), np.convolve(pad[:, 1], w, "valid")]
+
+
+def load_guide():
+    """コース中心線の目安（geojson。簡略化されていて数十mずれる所もある）"""
     g = json.loads((C.CACHE / "track.geojson").read_text(encoding="utf-8"))
     coords = g["features"][0]["geometry"]["coordinates"]
     pts = np.array([to_local(lon, lat) for lon, lat, *_ in coords])
-    if np.allclose(pts[0], pts[-1]):
-        pts = pts[:-1]
+    return pts[:-1] if np.allclose(pts[0], pts[-1]) else pts
+
+
+def _dist_to_line(p, line):
+    a, b = line[:-1], line[1:]
+    ab = b - a
+    t = np.clip(((p - a) * ab).sum(1) / np.maximum((ab ** 2).sum(1), 1e-9), 0, 1)
+    return float(np.linalg.norm(a + ab * t[:, None] - p, axis=1).min())
+
+
+def osm_course_loop(osm, guide):
+    """OSMの本コース（幅タグつきの一方通行の区間）を、ノードをたどって1周の点列にする。
+
+    OSMの区間は航空写真からなぞった実際の線で、向きは走る向き。分かれ道（東コース・西コースへの
+    近道、シケインの別ルート）があるので、メインストレートから戻ってくる一周をすべて挙げ、
+    長さと形が目安（geojson）に一番近いものを選ぶ。
+    戻り値：(点列 N×2, 各点の幅 N) または None
+    """
+    nodes = osm["nodes"]
+    out, width_at = {}, {}
+    for w in osm["ways"].values():
+        t = w["tags"]
+        if t.get("highway") != "raceway" or "width" not in t:
+            continue
+        if any(k in (t.get("name") or "") for k in _CORNER_SKIP):
+            continue
+        ns = [r for r in w["nodes"] if r in nodes]
+        for p, q in zip(ns[:-1], ns[1:]):
+            out.setdefault(p, []).append(q)
+        for r in ns:
+            width_at[r] = float(t["width"])
+    main = next((w for w in osm["ways"].values() if w["tags"].get("name") == "メインストレート"), None)
+    if main is None:
+        return None
+    start = main["nodes"][0]
+    pos = lambda r: np.array(to_local(*nodes[r]))
+
+    cycles = []
+    stack = [(start, [start], {start})]
+    while stack:                       # 深さ優先で、start に戻ってくる道順をすべて挙げる
+        node, path, seen = stack.pop()
+        for nx in out.get(node, []):
+            if nx == start:
+                cycles.append(path)
+            elif nx not in seen and len(cycles) < 50:
+                stack.append((nx, path + [nx], seen | {nx}))
+    if not cycles:
+        return None
+    glen = np.linalg.norm(np.diff(np.vstack([guide, guide[:1]]), axis=0), axis=1).sum()
+
+    def score(cyc):
+        q = np.array([pos(r) for r in cyc])
+        length = np.linalg.norm(np.diff(np.vstack([q, q[:1]]), axis=0), axis=1).sum()
+        return np.mean([_dist_to_line(x, guide) for x in q]) + abs(length - glen) / 50
+
+    best = min(cycles, key=score)
+    return np.array([pos(r) for r in best]), np.array([width_at[r] for r in best])
+
+
+def track_centerline(osm):
+    """コース中心線を4m間隔の点列で返す（0番がスタートライン）。幅は OSM のコース区間の width タグ。
+
+    1. OSMの本コースを1周たどる（osm_course_loop）。無理なら目安の線をOSMに寄せる昔の方法
+    2. 1m間隔に置き直してからガウスでならす（TRACK_SMOOTH）。折れ線の角だけが消え、コーナーの形は残る
+    3. 目安の線の始点（スタートライン）が0番になるように回し、4m間隔に置き直す
+    """
+    guide = load_guide()
+    loop = osm_course_loop(osm, guide)
+    if loop is None:
+        return _track_from_guide(osm, guide)
+    pts, node_w = loop
+    dense = resample(pts, 1.0, closed=True)
+    dense = gauss_closed_2d(dense, C.TRACK_SMOOTH)
+    s0 = int(np.argmin(np.linalg.norm(dense - guide[0], axis=1)))
+    dense = np.roll(dense, -s0, axis=0)
+    # 一周がちょうど割り切れる間隔（約4m）にして、スタート直前だけ短い区間ができないようにする
+    length = np.linalg.norm(np.diff(np.vstack([dense, dense[:1]]), axis=0), axis=1).sum()
+    step = length / round(length / 4.0)
+    line = resample(dense, step, closed=True)
+    if np.linalg.norm(line[-1] - line[0]) < step / 2:
+        line = line[:-1]
+
+    widths = np.empty(len(line))
+    for i, p in enumerate(line):
+        widths[i] = node_w[int(np.argmin(np.linalg.norm(pts - p, axis=1)))]
+    k = 7
+    widths = np.convolve(np.r_[widths[-k:], widths, widths[:k]], np.ones(2 * k + 1) / (2 * k + 1), "valid")
+    return line, widths
+
+
+def _track_from_guide(osm, guide):
+    """（予備）簡略化された目安の線を、OSMのコース区間の上に寄せる昔の方法。"""
+    pts = guide
     # 近すぎる点（8m未満）を間引く。曲線にしたとき小さなループができるのを防ぐ
     keep = [pts[0]]
     for p in pts[1:]:
@@ -56,7 +156,13 @@ def track_centerline(osm):
     pts = np.array(keep)
     line = catmull_rom_closed(pts, 4.0)
 
-    # 幅つきのOSMコース区間の点を集める（本コースの区間には width タグがついている）
+    segs, seg_w = osm_course_segments(osm)
+    snapped, _ = snap_to_osm(line, segs, seg_w)
+    k = 3
+    pad = np.vstack([snapped[-k:], snapped, snapped[:k]])
+    smooth = np.array([pad[i:i + 2 * k + 1].mean(0) for i in range(len(snapped))])
+    line = resample(smooth, 4.0, closed=True)
+
     wpts, wvals = [], []
     for w in osm["ways"].values():
         t = w["tags"]
@@ -72,18 +178,81 @@ def track_centerline(osm):
         j = d.argmin()
         if d[j] < 40:
             widths[i] = wvals[j]
-    # 幅が急に変わらないようにならす
     k = 7
     widths = np.convolve(np.r_[widths[-k:], widths, widths[:k]], np.ones(2 * k + 1) / (2 * k + 1), "valid")
     return line, widths
 
 
-def pit_lane(osm):
+def osm_course_segments(osm):
+    """OSMの本コース区間（カート場・ピットなどを除く）を、線分の配列 (N×2×2) と幅で返す。"""
+    segs, widths = [], []
+    for w in osm["ways"].values():
+        t = w["tags"]
+        if t.get("highway") != "raceway" or any(k in (t.get("name") or "") for k in _CORNER_SKIP):
+            continue
+        ns = [r for r in w["nodes"] if r in osm["nodes"]]
+        if len(ns) < 2 or ns[0] == ns[-1]:
+            continue
+        for a, b in zip(ns[:-1], ns[1:]):
+            segs.append([to_local(*osm["nodes"][a]), to_local(*osm["nodes"][b])])
+            widths.append(float(t["width"]) if "width" in t else np.nan)
+    return np.array(segs), np.array(widths)
+
+
+def snap_to_osm(line, segs, seg_widths, max_dist=60.0):
+    """簡略化された中心線の各点を、向きのそろったOSMのコース区間の上に寄せる。
+    戻り値：寄せた点列と、その場所の幅（OSMに幅が無ければ nan）"""
+    a, b = segs[:, 0], segs[:, 1]
+    ab = b - a
+    seg_len2 = np.maximum((ab ** 2).sum(1), 1e-9)
+    seg_dir = ab / np.sqrt(seg_len2)[:, None]
+    n = len(line)
+    tang = np.roll(line, -3, axis=0) - np.roll(line, 3, axis=0)
+    tang /= np.linalg.norm(tang, axis=1, keepdims=True)
+    out = line.copy()
+    widths = np.full(n, np.nan)
+    for i, p in enumerate(line):
+        t = np.clip(((p - a) * ab).sum(1) / seg_len2, 0, 1)
+        q = a + ab * t[:, None]
+        d = np.linalg.norm(q - p, axis=1)
+        ok = (np.abs(seg_dir @ tang[i]) > 0.8) & (d < max_dist)   # 向きが同じで近い区間だけ
+        if ok.any():
+            j = np.where(ok)[0][np.argmin(d[ok])]
+            out[i] = q[j]
+            widths[i] = seg_widths[j]
+    return out, widths
+
+
+def _pit_way(osm):
     for w in osm["ways"].values():
         if w["tags"].get("name") == "Pit Lane" and w["tags"].get("highway") == "raceway":
-            pts = np.array([to_local(*osm["nodes"][r]) for r in w["nodes"] if r in osm["nodes"]])
-            return resample(pts, 4.0)
+            return w
     return None
+
+
+def pit_lane(osm):
+    """ピットレーンの中心線（4m間隔）。コースと同じように折れ線の角をならす（両端は動かさない）。"""
+    w = _pit_way(osm)
+    if w is None:
+        return None
+    pts = np.array([to_local(*osm["nodes"][r]) for r in w["nodes"] if r in osm["nodes"]])
+    dense = resample(pts, 1.0)
+    k = int(3 * C.TRACK_SMOOTH)
+    # 端は点対称に折り返して延ばす（端の位置と向きが変わらないように）
+    pad = np.vstack([2 * dense[0] - dense[k:0:-1], dense, 2 * dense[-1] - dense[-2:-k - 2:-1]])
+    x = np.arange(-k, k + 1)
+    wts = np.exp(-0.5 * (x / C.TRACK_SMOOTH) ** 2)
+    wts /= wts.sum()
+    sm = np.c_[np.convolve(pad[:, 0], wts, "valid"), np.convolve(pad[:, 1], wts, "valid")]
+    return resample(np.vstack([sm, dense[-1:]]), 4.0)
+
+
+def pit_width(osm):
+    w = _pit_way(osm)
+    try:
+        return float(w["tags"]["width"])
+    except (TypeError, KeyError, ValueError):
+        return C.PIT_WIDTH
 
 
 def stands(osm):

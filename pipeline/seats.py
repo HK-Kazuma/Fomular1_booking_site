@@ -1,149 +1,213 @@
-"""⑤ 席：スタンドの形（多角形）から、段・列・席番号と「目の位置」を計算する枠組みを作る。
+"""⑤ 席：スタンドの形（OSMの多角形）から、エリア・列・席番号と「目の位置」を計算する枠組みを作る。
 
-考え方：
-  1. スタンドの多角形を、いちばん小さい長方形で近似する
-  2. その長方形の4辺のうち、コースに一番近い辺を「最前列」とする
-  3. 最前列の辺に沿う向き = u（席番号が増える向き。コースを向いて左→右）
-     コースから離れる向き   = v（列番号が増える向き。後ろの列ほど高い）
-  4. 席(列 r, 番号 s)の目の位置
-       = 原点 + u×(s+0.5)×席幅 + v×(r+0.5)×列の奥行き
-         高さ = 地面 + (r+1)×1列の上昇 + 目の高さ
+考え方（コースに沿って作る）：
+  1. 長方形に近いスタンド（V2・Q2など）は、実際の建物の長い辺の向きのまま約24mごとに切る。
+     カーブしたスタンド（C・D・Eなど）は、近くのコース中心線を約24mごとに区切り、
+     その区切り線（コースに直角な線）で多角形を切り分ける → 1切れ = 1エリア
+  2. エリアの向き：長い辺（またはその場所のコースの進行方向）を u（席番号が増える向き。コースを向いて左→右）、
+     コースから離れる向きを v（列番号が増える向き）にする → 必ずコースの方を向く
+  3. 列ごとに、OSMの輪郭の中に収まる範囲だけ席を並べる（rowStart, rowSeats）
+  4. 列ごとに地面の高さを測り、「前の列より1段高い」か「その列の地面より少し上」の高い方に段を置く
+     （rowTops）→ 斜面に建つスタンドでも段が地面に埋まらない。
+     地面が奥へ上がっている斜面のスタンドは1段を低く（HILLSIDE_RISE）して地面に沿わせ、宙に浮かないようにする。
+     斜面のスタンドは、列の中も12席ごとのブロックで高さを変える（横方向の傾きにも沿う、棚田のような形）
+  5. 席(列 r, 番号 s)の目の位置
+       x, z = 原点 + u×(rowStart[r] + (s+0.5)×席幅) + v×(r+0.5)×列の奥行き
+       y    = rowTops[r][s ÷ BLOCK_SEATS] + 目の高さ（列は12席ごとのブロックに分かれ、ブロックごとに高さを持つ）
 ブラウザ側（js/booking/seatGeometry.js）でも同じ式で計算する。
 [M1で書き直す予定のコンポーネント]
 """
 import numpy as np
+from shapely.geometry import LineString, Polygon
 
 import config as C
 
 
-def convex_hull(pts: np.ndarray) -> np.ndarray:
-    p = sorted(map(tuple, pts))
-    if len(p) <= 2:
-        return np.array(p)
-
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-    lower, upper = [], []
-    for q in p:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 0:
-            lower.pop()
-        lower.append(q)
-    for q in reversed(p):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 0:
-            upper.pop()
-        upper.append(q)
-    return np.array(lower[:-1] + upper[:-1])
+def _tangents(track, k=12):
+    """コース中心線の各点の進行方向（単位ベクトル）と左向きの法線。
+    前後 k 点（約48m）先を結んだ向きにして、シケインのような細かい曲がりでは向きがぶれないようにする。"""
+    t = np.roll(track, -k, axis=0) - np.roll(track, k, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    left = np.c_[t[:, 1], -t[:, 0]]   # 進行方向を右に90°回した向き（Three.jsの座標で左側）
+    return t, left
 
 
-def min_area_rect(poly: np.ndarray) -> np.ndarray:
-    """多角形を囲む最小面積の長方形の4頂点（凸包の各辺の向きを試す方法）。"""
-    hull = convex_hull(poly)
-    best = None
-    for i in range(len(hull)):
-        e = hull[(i + 1) % len(hull)] - hull[i]
-        a = np.arctan2(e[1], e[0])
-        R = np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
-        r = hull @ R.T
-        mn, mx = r.min(0), r.max(0)
-        area = np.prod(mx - mn)
-        if best is None or area < best[0]:
-            corners = np.array([[mn[0], mn[1]], [mx[0], mn[1]], [mx[0], mx[1]], [mn[0], mx[1]]])
-            best = (area, corners @ R)
-    return best[1]
+def _index_range(track, poly):
+    """多角形に近いコース区間の点番号の範囲（スタート地点をまたぐ場合も連続した番号で返す）。"""
+    n = len(track)
+    c = np.array(poly.centroid.coords[0])
+    k0 = int(np.argmin(np.linalg.norm(track - c, axis=1)))
+    pts = np.array(poly.exterior.coords)
+    near = np.array([int(np.argmin(np.linalg.norm(track - p, axis=1))) for p in pts])
+    rel = (near - k0 + n // 2) % n - n // 2
+    return k0 + rel.min(), k0 + rel.max(), k0
 
 
-def polygon_area(p: np.ndarray) -> float:
-    x, z = p[:, 0], p[:, 1]
-    return abs(np.dot(x, np.roll(z, 1)) - np.dot(z, np.roll(x, 1))) / 2
+def split_along_track(poly_pts, track, tangents, lefts):
+    """スタンドの多角形を、コースに直角な線で約 SECTION_LEN m ごとに切り分ける。
+    戻り値：[(切れ端のPolygon, 中央のコース点番号, 外向き法線), ...]"""
+    n = len(track)
+    poly = Polygon(poly_pts).buffer(0)
+    i0, i1, k0 = _index_range(track, poly)
+    c = np.array(poly.centroid.coords[0])
+    side = 1.0 if np.dot(c - track[k0], lefts[k0]) >= 0 else -1.0
+    far = max(np.linalg.norm(np.array(poly.exterior.coords) - track[k0], axis=1)) + 30
 
-
-def clip_half_plane(poly: np.ndarray, n: np.ndarray, c: float) -> np.ndarray:
-    """多角形のうち dot(点, n) <= c の側だけを残す（Sutherland–Hodgman法の1辺分）。"""
-    out = []
-    for i in range(len(poly)):
-        a, b = poly[i], poly[(i + 1) % len(poly)]
-        da, db = np.dot(a, n) - c, np.dot(b, n) - c
-        if da <= 0:
-            out.append(a)
-        if da * db < 0:
-            out.append(a + (b - a) * (da / (da - db)))
-    return np.array(out)
-
-
-def split_polygon(poly: np.ndarray):
-    """カーブに沿った細長いスタンドを、長い向きに SECTION_LEN m ごとに切り分ける。
-    長方形1つで近似すると、実際には無い場所まで席ができてしまうため。"""
-    rect = min_area_rect(poly)
-    e1, e2 = rect[1] - rect[0], rect[2] - rect[1]
-    axis, length = (e1, np.linalg.norm(e1)) if np.linalg.norm(e1) >= np.linalg.norm(e2) else (e2, np.linalg.norm(e2))
-    if length <= C.SECTION_LEN * 1.3:
-        return [poly]
-    axis = axis / length
-    k = int(round(length / C.SECTION_LEN))
-    t0 = min(np.dot(p, axis) for p in rect)
+    step = max(1, int(round(C.SECTION_LEN / 4.0)))       # 中心線の点は4m間隔
+    cuts = list(range(i0 - 2, i1 + 3, step))
+    if cuts[-1] < i1 + 2:
+        cuts.append(cuts[-1] + step)
     pieces = []
-    for i in range(k):
-        a, b = t0 + length * i / k, t0 + length * (i + 1) / k
-        piece = clip_half_plane(poly, axis, b)
-        if len(piece) >= 3:
-            piece = clip_half_plane(piece, -axis, -a)
-        if len(piece) >= 3 and polygon_area(piece) > 60:
-            pieces.append(piece)
+    taken = None   # すでにエリアにした部分（切れ端どうしが重ならないように差し引く）
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        pa, pb = track[a % n], track[b % n]
+        na, nb = lefts[a % n] * side, lefts[b % n] * side
+        # コース側から外へ向かう細長い帯（コースより内側には少しだけはみ出す）
+        strip = Polygon([pa - na * 5, pa + na * far, pb + nb * far, pb - nb * 5]).buffer(0)
+        part = poly.intersection(strip)
+        if taken is not None:
+            part = part.difference(taken)
+        taken = strip if taken is None else taken.union(strip)
+        geoms = getattr(part, "geoms", [part])
+        for g in geoms:
+            if g.geom_type == "Polygon" and g.area > 40:
+                mid = ((a + b) // 2) % n
+                pieces.append((g, track[mid], lefts[mid] * side))
     return pieces
 
 
-def section_frame(poly, track_pts, terrain):
-    rect = min_area_rect(poly)
-    # 4辺の中点のうち、コースに一番近い辺を最前列にする
-    # スタンドはコースに沿って横長に建つので、長い2辺のうちコースに近い方を最前列にする
-    lengths = [np.linalg.norm(rect[(i + 1) % 4] - rect[i]) for i in range(4)]
-    long_edges = [i for i in range(4) if lengths[i] >= lengths[(i + 1) % 4]]
-    best = None
-    for i in long_edges:
-        a, b = rect[i], rect[(i + 1) % 4]
-        mid = (a + b) / 2
-        d = np.linalg.norm(track_pts - mid, axis=1).min()
-        if best is None or d < best[0]:
-            best = (d, a, b, rect[(i + 2) % 4])
-    _, a, b, opposite = best
-    u = (b - a) / np.linalg.norm(b - a)
-    # v はコースから離れる向き（長方形の反対側の辺へ向かう向き）
-    v = np.array([-u[1], u[0]])
-    if np.dot(opposite - a, v) < 0:
-        v = -v
-    # コースを向いたとき左→右に席番号が増えるよう u をそろえる
+def _min_rect_axis(poly):
+    """多角形を囲む最小面積の長方形の、長い辺の向き（単位ベクトル）と面積の比（どれだけ長方形に近いか）。"""
+    rect = poly.minimum_rotated_rectangle
+    c = np.array(rect.exterior.coords)[:4]
+    e1, e2 = c[1] - c[0], c[2] - c[1]
+    axis = e1 if np.linalg.norm(e1) >= np.linalg.norm(e2) else e2
+    return axis / np.linalg.norm(axis), poly.area / max(rect.area, 1e-9), max(np.linalg.norm(e1), np.linalg.norm(e2))
+
+
+def split_rectangular(poly_pts, track):
+    """長方形に近いスタンド（V2・Q2など）は、実際の建物の向き（長い辺）のまま SECTION_LEN m ごとに切る。"""
+    poly = Polygon(poly_pts).buffer(0)
+    axis, _, length = _min_rect_axis(poly)
+    c = np.array(poly.centroid.coords[0])
+    k = int(np.argmin(np.linalg.norm(track - c, axis=1)))
+    v = np.array([-axis[1], axis[0]])
+    if np.dot(c - track[k], v) < 0:
+        v = -v                                            # コースから離れる向き
+    pts = np.array(poly.exterior.coords)
+    t = pts @ axis
+    n = max(1, int(round(length / C.SECTION_LEN)))
+    pieces = []
+    for i in range(n):
+        a = t.min() + (t.max() - t.min()) * i / n
+        b = t.min() + (t.max() - t.min()) * (i + 1) / n
+        far = 5000  # 帯は十分に長く（座標の原点からの距離より長く）
+        band = Polygon([axis * a - v * far, axis * b - v * far, axis * b + v * far, axis * a + v * far])
+        part = poly.intersection(band)
+        for g in getattr(part, "geoms", [part]):
+            if g.geom_type == "Polygon" and g.area > 40:
+                pieces.append((g, track[k], v))
+    return pieces
+
+
+def ground_slope(piece, P, away, terrain):
+    """エリアの地面が、コースから離れるにつれてどれだけ上がるか（m/m）。"""
+    v = away / np.linalg.norm(away)
+    pts = np.array(piece.exterior.coords)
+    vv = (pts - P) @ v
+    c = np.array(piece.centroid.coords[0])
+    cv = (c - P) @ v
+    front = c + v * (vv.min() - cv + 1.0)
+    back = c + v * (vv.max() - cv - 1.0)
+    depth = max(vv.max() - vv.min() - 2.0, 1.0)
+    h = terrain.height_at(np.array([front[0], back[0]]), np.array([front[1], back[1]]))
+    return float((h[1] - h[0]) / depth)
+
+
+def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False):
+    spec_pitch, depth_row = C.SEAT_PITCH, C.ROW_DEPTH
+    v = away / np.linalg.norm(away)
     facing = -v
-    right = np.array([-facing[1], facing[0]])
-    origin = a
-    if np.dot(u, right) < 0:
-        u = -u
-        origin = b
-    width = np.linalg.norm(b - a)
-    depth = abs(np.dot(opposite - a, v))
-    rows = int(np.clip(depth // C.ROW_DEPTH, 1, C.MAX_ROWS))
-    seats = max(1, int(width // C.SEAT_PITCH))
-    # 地面の高さ：最前列の辺に沿って地形を測った中の最低値
-    edge = np.linspace(a, b, 8)
-    base_y = float(np.min(terrain.height_at(edge[:, 0], edge[:, 1])))
+    u = np.array([-facing[1], facing[0]])               # コースを向いて右
+    pts = np.array(piece.exterior.coords)
+    uu, vv = (pts - P) @ u, (pts - P) @ v
+    umin, umax, vmin, vmax = uu.min(), uu.max(), vv.min(), vv.max()
+    origin2 = P + u * umin + v * vmin
+
+    rows = int(np.clip((vmax - vmin) // depth_row, 1, C.MAX_ROWS))
+    block_w = C.BLOCK_SEATS * spec_pitch
+    row_start, row_seats, row_tops = [], [], []
+    front = np.linspace(origin2, origin2 + u * (umax - umin), 10)
+    front_ground = terrain.height_at(front[:, 0], front[:, 1])
+    prev_tops, prev_start = [float(np.max(front_ground))], 0.0   # 1つ前の列のブロックごとの高さ
+
+    def prev_top_at(a):
+        """1つ前の列の、u位置 a（原点からm）にあるブロックの高さ"""
+        k = int(np.clip((a - prev_start) // block_w, 0, len(prev_tops) - 1))
+        return prev_tops[k]
+
+    for r in range(rows):
+        vc = vmin + (r + 0.5) * depth_row
+        seg = piece.intersection(LineString([P + u * (umin - 1) + v * vc, P + u * (umax + 1) + v * vc]))
+        if seg.is_empty:
+            tops = [round(max(prev_tops) + min_rise, 2)]
+            row_start.append(0.0); row_seats.append(0); row_tops.append(tops)
+            prev_tops, prev_start = tops, 0.0
+            continue
+        coords = np.array([c for g in getattr(seg, "geoms", [seg]) for c in g.coords])
+        ts = (coords - P) @ u
+        s0, s1 = ts.min() + 0.15, ts.max() - 0.15
+        seats = max(0, int((s1 - s0) // spec_pitch))
+        start = float(s0 - umin)
+        # 列を BLOCK_SEATS 席ごとのブロックに分け、ブロックごとに地面を測る
+        nb = max(1, int(np.ceil(seats / C.BLOCK_SEATS)))
+        tops = []
+        for k in range(nb):
+            a0 = s0 + k * block_w
+            a1 = min(s0 + (k + 1) * block_w, s0 + max(seats, 1) * spec_pitch)
+            line = np.linspace(0, 1, 6)[:, None]
+            g_pts = np.vstack([(P + u * a0 + v * (vc + dv)) * (1 - line) + (P + u * a1 + v * (vc + dv)) * line
+                               for dv in (-0.4, 0.4)])
+            ground = float(np.max(terrain.height_at(g_pts[:, 0], g_pts[:, 1])))
+            mid = start + (k + 0.5) * block_w
+            tops.append(max(prev_top_at(mid) + min_rise, ground + 0.3))
+        if not hillside:
+            tops = [max(tops)] * nb            # 建物のスタンドは1列を水平にそろえる
+        tops = [round(t, 2) for t in tops]
+        row_start.append(round(start, 2))
+        row_seats.append(seats)
+        row_tops.append(tops)
+        prev_tops, prev_start = tops, start
+
+    # 空の列が後ろに続くなら切り落とす
+    while rows > 1 and row_seats[-1] == 0:
+        rows -= 1; row_start.pop(); row_seats.pop(); row_tops.pop()
+
+    under = np.array(piece.exterior.coords)
+    base = float(min(np.min(terrain.height_at(under[:, 0], under[:, 1])), np.min(front_ground))) - 1.5
     return {
-        "origin": [round(float(origin[0]), 2), round(base_y, 2), round(float(origin[1]), 2)],
+        "origin": [round(float(origin2[0]), 2), round(float(np.min(front_ground)), 2), round(float(origin2[1]), 2)],
         "u": [round(float(u[0]), 5), round(float(u[1]), 5)],
         "v": [round(float(v[0]), 5), round(float(v[1]), 5)],
         "rows": rows,
-        "seatsPerRow": seats,
+        "rowStart": row_start,
+        "rowSeats": row_seats,
+        "rowTops": row_tops,
+        "seatsPerRow": max(row_seats),
+        "width": round(float(umax - umin), 2),
+        "base": round(base, 2),
     }
 
 
 def eye_position(frame, row: int, seat: int):
     """席(列 row, 番号 seat ともに0始まり)の目の位置 (x, y, z)。"""
-    ox, oy, oz = frame["origin"]
+    ox, _, oz = frame["origin"]
     ux, uz = frame["u"]
     vx, vz = frame["v"]
-    a = (seat + 0.5) * C.SEAT_PITCH
+    a = frame["rowStart"][row] + (seat + 0.5) * C.SEAT_PITCH
     b = (row + 0.5) * C.ROW_DEPTH
-    return (ox + ux * a + vx * b,
-            oy + (row + 1) * C.ROW_RISE + C.EYE_HEIGHT,
-            oz + uz * a + vz * b)
+    top = frame["rowTops"][row][seat // C.BLOCK_SEATS]
+    return (ox + ux * a + vx * b, top + C.EYE_HEIGHT, oz + uz * a + vz * b)
 
 
 # 料金（3日通し券の架空の価格。円）
@@ -157,18 +221,33 @@ DEFAULT_PRICE = 38000
 
 
 def build_stands(stand_polys, track_pts, terrain):
+    tangents, lefts = _tangents(track_pts)
     out = []
     for name in sorted(stand_polys, key=lambda n: (n[0], n)):
-        polys = [piece for poly in stand_polys[name] for piece in split_polygon(poly)]
+        pieces = []
+        for poly in stand_polys[name]:
+            _, fill, _ = _min_rect_axis(Polygon(poly).buffer(0))
+            if fill > 0.85:
+                pieces += split_rectangular(poly, track_pts)            # まっすぐなスタンド：建物の向きのまま
+            else:
+                pieces += split_along_track(poly, track_pts, tangents, lefts)  # カーブしたスタンド：コースに沿って
+        # 地面が奥に向かって上がっているスタンド（斜面の観客席）は、段を地面に沿わせる。
+        # 平らな所に建つスタンドは、1列ごとに ROW_RISE ずつ高くする（建物としてのスタンド）
+        slopes = [ground_slope(pc, P, away, terrain) for pc, P, away in pieces]
+        hillside = bool(slopes) and float(np.median(slopes)) * C.ROW_DEPTH >= C.HILLSIDE_SLOPE
+        min_rise = C.HILLSIDE_RISE if hillside else C.ROW_RISE
         sections = []
-        for k, poly in enumerate(polys):
-            f = section_frame(poly, track_pts, terrain)
-            f.update({"id": f"{name}-{k + 1}", "label": f"エリア{k + 1}",
-                      "footprint": [[round(float(x), 1), round(float(z), 1)] for x, z in poly]})
+        for piece, P, away in pieces:
+            f = section_frame(piece, P, away, terrain, min_rise, hillside)
+            if sum(f["rowSeats"]) < 20 or f["seatsPerRow"] < 10:
+                continue
+            k = len(sections) + 1
+            f.update({"id": f"{name}-{k}", "label": f"エリア{k}",
+                      "footprint": [[round(float(x), 1), round(float(z), 1)] for x, z in piece.exterior.coords[:-1]]})
             sections.append(f)
-        total = sum(s["rows"] * s["seatsPerRow"] for s in sections)
+        total = sum(sum(s["rowSeats"]) for s in sections)
         center = np.mean(np.vstack(stand_polys[name]), axis=0)
-        out.append({"id": name, "name": f"{name}席", "price": PRICE.get(name, DEFAULT_PRICE),
+        out.append({"id": name, "name": f"{name}席", "price": PRICE.get(name, DEFAULT_PRICE), "hillside": hillside,
                     "capacity": total, "center": [round(float(center[0]), 1), round(float(center[1]), 1)],
                     "sections": sections})
     return out

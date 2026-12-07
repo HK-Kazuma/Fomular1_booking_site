@@ -85,7 +85,26 @@ def fetch_dem():
     return result
 
 
+def fetch_ortho():
+    """範囲をカバーする航空写真タイルを全部取る（ズーム18で400枚ほど。初回は数分かかる）。"""
+    w, s, e, n = C.BBOX
+    z = C.ORTHO_ZOOM
+    x0, y0 = lonlat_to_tile(w, n, z)
+    x1, y1 = lonlat_to_tile(e, s, z)
+    result = []
+    for x in range(x0, x1 + 1):
+        for y in range(y0, y1 + 1):
+            path = C.CACHE / "ortho" / f"{z}_{x}_{y}.jpg"
+            try:
+                get(C.ORTHO_URL.format(z=z, x=x, y=y), path, binary=True)
+                result.append(path)
+            except requests.HTTPError:
+                pass
+    return result
+
+
 if __name__ == "__main__":
     print("track:", fetch_track())
     print("osm:", fetch_osm())
     print("dem tiles:", len(fetch_dem()))
+    print("ortho tiles:", len(fetch_ortho()))

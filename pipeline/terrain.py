@@ -50,6 +50,15 @@ class DemSampler:
         return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
 
 
+def grid_axes():
+    """地形グリッドの x・z の座標（地面の色分けのグリッドも同じものを使う）"""
+    x0, z0, x1, z1 = bbox_local()
+    sp = C.TERRAIN_SPACING
+    xs = np.arange(math.ceil(x0 / sp) * sp, x1, sp)
+    zs = np.arange(math.ceil(z0 / sp) * sp, z1, sp)
+    return xs, zs
+
+
 class Terrain:
     def __init__(self):
         self.samplers = [DemSampler(n, z) for n, z in C.DEM_SOURCES]
@@ -65,13 +74,30 @@ class Terrain:
 
     def grid(self):
         """取得範囲全体を TERRAIN_SPACING 間隔で区切った高さグリッドを作る。"""
-        x0, z0, x1, z1 = bbox_local()
-        sp = C.TERRAIN_SPACING
-        xs = np.arange(math.ceil(x0 / sp) * sp, x1, sp)
-        zs = np.arange(math.ceil(z0 / sp) * sp, z1, sp)
+        xs, zs = grid_axes()
         X, Z = np.meshgrid(xs, zs)
         H = self.height_at(X, Z)
         return xs, zs, H
+
+
+def gauss1d(v: np.ndarray, sigma: float, closed=True) -> np.ndarray:
+    """1次元のガウスぼかし（sigma は点の数）。closed=False なら端は端の値をくり返す。"""
+    k = max(1, int(3 * sigma))
+    x = np.arange(-k, k + 1)
+    w = np.exp(-0.5 * (x / sigma) ** 2)
+    w /= w.sum()
+    pad = np.r_[v[-k:], v, v[:k]] if closed else np.r_[np.full(k, v[0]), v, np.full(k, v[-1])]
+    return np.convolve(pad, w, "valid")
+
+
+def fill_dips(v: np.ndarray, k: int, closed=True) -> np.ndarray:
+    """幅が (2k+1) 点より狭いくぼみを埋める（最大値→最小値の順にかける「クロージング」）。
+    山や広い谷はそのまま残る。"""
+    def run(a, fn):
+        pad = np.r_[a[-k:], a, a[:k]] if closed else np.r_[np.full(k, a[0]), a, np.full(k, a[-1])]
+        win = np.lib.stride_tricks.sliding_window_view(pad, 2 * k + 1)
+        return fn(win, axis=1)
+    return run(run(v, np.max), np.min)
 
 
 def smooth_closed(v: np.ndarray, k: int) -> np.ndarray:
