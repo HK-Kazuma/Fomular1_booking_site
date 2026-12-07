@@ -17,7 +17,9 @@ export async function loadAssets(base = "assets/") {
     optional(fetch(base + "surroundings.json")).then((r) => r?.json() ?? null),
     optional(fetch(base + "landcover.bin")).then((r) => r?.arrayBuffer() ?? null),
     optional(fetch(base + "ortho.json")).then((r) => r?.json() ?? null),
-    optional(fetch(base + "models/models.json")).then((r) => r?.json() ?? null),
+    // ?nomodels を付けると Blender 等のモデルを使わない（差し替える前と負荷を比べるため）
+    new URLSearchParams(globalThis.location?.search ?? "").has("nomodels") ? null
+      : optional(fetch(base + "models/models.json")).then((r) => r?.json() ?? null),
   ]);
   const landcover = landcoverBuf ? new Uint8Array(landcoverBuf) : null;
   const heights = new Float32Array(terrainBuf);

@@ -46,7 +46,7 @@ world.scene.add(surroundings.group);
 world.onFrame((dt) => surroundings.update(dt));
 const photo = createOrthoOverlay(data, world);
 world.scene.add(photo.group);
-const models = createModels(data, world, structures.proxies);
+const models = createModels(data, world, structures);
 world.scene.add(models.group);
 createCars(world, track.path);
 const rig = createRig(world, canvas);
@@ -180,11 +180,11 @@ function paintScene() {
   if (!stand) return;
   seats.paint((sec, r, s) => {
     if (store.inCart(sec.id, r, s)) return "mine";
+    // 席からの眺めでは空席・売り切れの区別はせず、景色として（実際の座席の色で）見せる。ほかのエリアも同じ
+    if (st.step === "seat") return sec.id === section.id && s === st.seat && r === st.row ? "selected" : "real";
     if (sec.id !== section.id) return "dim";
     const sold = isSold(sec, r, s);
     if (st.step === "stand") return r === hover.row && !sold ? "hover" : null;
-    // 席からの眺めでは空席・売り切れの区別はせず、景色として見せる
-    if (st.step === "seat") return s === st.seat && r === st.row ? "selected" : "free";
     if (r !== st.row) return "dim";
     if (sold) return null;
     return s === hover.seat ? "hover" : "pick";
@@ -220,6 +220,7 @@ store.subscribe((st, prev) => {
   if (st.step !== prev.step) renderSteps(st.step);
   // 上から席を選ぶあいだは、選んだスタンドの屋根を外す（席に座ったら戻す）
   structures.hideRoof(["area", "stand", "row"].includes(st.step) ? st.standId : null);
+  models.hideRoof(["area", "stand", "row"].includes(st.step) ? st.standId : null);
   world.invalidate();   // 屋根の有無などで影・陰が変わるので描き直す
   if (st.cart !== prev.cart) renderCartCount();
   renderPanel();
@@ -236,6 +237,7 @@ function goHero() {
   viewedSectionId = null;
   store.update({ step: "hero", standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
+  stands.hideSeatRows(null);
   labels.showSections(null);
   rig.flyToOrbit({ target: CENTER, radius: TOP_RADIUS, polar: 0.0001, azimuth: 0.35, duration: 1.0 })
     .then(() => rig.setDrift(CENTER, TOP_RADIUS));
@@ -247,6 +249,7 @@ function goMap({ fromHero = false } = {}) {
   hover.sectionId = null;
   store.update({ step: "map", standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
+  stands.hideSeatRows(null);
   labels.showSections(null);
   // 地図もトップと同じ真上からの視点。トップからはカメラを動かさず（右パネルが出る分だけ中心がすっとずれる）、
   // スタンドから戻るときはドローンで真上の高さへ戻る
@@ -270,6 +273,7 @@ function pickStand(standId) {
   hover.standId = null; hover.sectionId = null; hover.row = null; hover.seat = null;
   labels.setHover(null);
   seats.show(stand);
+  stands.hideSeatRows(stand.id);
   labels.showSections(stand);
   store.update({ step: "area", standId: stand.id, sectionId: null, row: null, seat: null });
   const f = standFrame(stand);

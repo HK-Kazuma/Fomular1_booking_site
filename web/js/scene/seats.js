@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seatPosition, seatIndex, seatFromIndex, seatCount } from "../booking/seatGeometry.js";
 import { isSold } from "../booking/availability.js";
+import { seatColor } from "./standStyle.js";
 
 // 1席の形：座面・背もたれ・脚。前（コース側）が -z
 function seatShape() {
@@ -28,9 +29,12 @@ export function createSeats(world) {
   world.scene.add(group);
   let blocks = []; // { section, mesh }
 
+  let real = SEAT_COLORS.free; // "real"：そのスタンドの実際の座席の色（standStyle.js。無ければ空席の白）
+
   function show(stand) {
     clear();
     if (!stand) return;
+    real = seatColor(stand.id) ?? SEAT_COLORS.free;
     for (const section of stand.sections) {
       const count = seatCount(section);
       const mesh = new THREE.InstancedMesh(SHAPE, new THREE.MeshStandardMaterial({ roughness: 0.7 }), count);
@@ -53,13 +57,13 @@ export function createSeats(world) {
     paint(() => null);
   }
 
-  // fn(section, row, seat) が色名を返す（null なら空席/売り切れの通常色）
+  // fn(section, row, seat) が色名を返す（null なら空席/売り切れの通常色。"real" は実際の座席の色）
   function paint(fn) {
     for (const { section, mesh } of blocks) {
       for (let r = 0; r < section.rows; r++) {
         for (let s = 0; s < section.rowSeats[r]; s++) {
           const name = fn(section, r, s) ?? (isSold(section, r, s) ? "sold" : "free");
-          mesh.setColorAt(seatIndex(section, r, s), SEAT_COLORS[name]);
+          mesh.setColorAt(seatIndex(section, r, s), name === "real" ? real : SEAT_COLORS[name]);
         }
       }
       mesh.instanceColor.needsUpdate = true;

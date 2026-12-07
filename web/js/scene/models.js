@@ -10,7 +10,10 @@
 //       "rotation": 0,            // 省略可。上から見て反時計回りの角度（度）
 //       "scale": 1,               // 省略可
 //       "near": 1200,             // 省略可。カメラがこの距離(m)より近いときだけモデル、遠いときは今の箱
-//       "castShadow": true        // 省略可。false なら影を落とさない（影の描き直しが軽くなる）
+//       "castShadow": true,       // 省略可。false なら影を落とさない（影の描き直しが軽くなる）
+//       "replacesRoofs": ["V2"],  // 省略可。モデルが屋根を持つスタンド（structures.js の自動の屋根を隠す）
+//       "hideWith": { "roof-V2": ["V1", "V2"] },  // 省略可。上から席を選ぶとき、そのスタンドを選んでいたら隠す部分（glTF のノード名）
+//       "replacesFence": [[x, z], …]  // 省略可。この多角形の内側の自動の金網（structures.js）を隠す（モデルが金網を持つとき）
 //     }]
 //   }
 //
@@ -38,7 +41,10 @@ function gltfLoader(renderer) {
   return loader;
 }
 
-export function createModels(data, world, proxies) {
+export function createModels(data, world, structures) {
+  const proxies = structures.proxies;
+  const autoRoofs = structures.roofs ?? new Map();
+  let hiddenFor = null;   // いま上から席を選んでいるスタンド（そのスタンドにかぶる部分を隠す）
   const group = new THREE.Group();
   group.name = "models";
   const list = data.models?.models ?? [];
@@ -46,7 +52,8 @@ export function createModels(data, world, proxies) {
   const camPos = new THREE.Vector3();
 
   const entries = list.map((m) => {
-    const proxyList = (m.replaces ?? []).map((id) => proxies.get(String(id))).filter(Boolean);
+    const ids = [...(m.replaces ?? []), ...(m.replacesFence ? [`fence-${m.id}`] : [])];
+    const proxyList = ids.map((id) => proxies.get(String(id))).filter(Boolean);
     // 距離を測る中心：差し替える建物の中心（無ければ position）
     const box = new THREE.Box3();
     for (const p of proxyList) box.expandByObject(p);
@@ -92,6 +99,13 @@ export function createModels(data, world, proxies) {
     e.showing = on;
     e.object.visible = on;
     for (const p of e.proxyList) p.visible = !on;
+    for (const id of e.m.replacesRoofs ?? []) {
+      const roof = autoRoofs.get(id);
+      if (!roof) continue;
+      roof.userData.replaced = on;
+      roof.visible = !on && hiddenFor !== id;
+    }
+    applyHide(e);
     world.invalidate();   // 形が変わったので影とAOを描き直す
     world.wake();
   }
@@ -114,8 +128,21 @@ export function createModels(data, world, proxies) {
     setTimeout(() => { for (const e of entries) if (!e.m.near) load(e); }, 0);
   }
 
+  // 上から席を選ぶあいだ、選んだスタンドにかぶる部分（屋根・上の建物）を隠す
+  function applyHide(e) {
+    if (!e.object) return;
+    for (const [node, standIds] of Object.entries(e.m.hideWith ?? {})) {
+      const o = e.object.getObjectByName(node);
+      if (o) o.visible = !standIds.includes(hiddenFor);
+    }
+  }
+
   return {
     group,
+    hideRoof(standId) {
+      hiddenFor = standId;
+      for (const e of entries) applyHide(e);
+    },
     // 動作確認用：各モデルの状態（idle / loading / ready / failed）と、いまモデルを見せているか
     status: () => entries.map((e) => ({ id: e.m.id, state: e.state, showing: e.showing })),
   };

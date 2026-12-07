@@ -16,7 +16,6 @@ position は書かなくてよい（下敷きと同じ座標で作っている�
 import argparse
 import io
 import json
-import struct
 
 import numpy as np
 import shapely
@@ -25,6 +24,7 @@ from shapely.geometry import Polygon
 
 import config as C
 import ortho
+from glb import Glb, face_normals, flip_to
 
 OUT_DIR = C.CACHE / "blender_ref"
 
@@ -46,18 +46,18 @@ class Ground:
         h = self.h
         return (h[j, i] * (1 - a) + h[j, i + 1] * a) * (1 - b) + (h[j + 1, i] * (1 - a) + h[j + 1, i + 1] * a) * b
 
-
-def face_normals(tri):
-    """三角形 (N,3,3) の面の向き（単位ベクトル）"""
-    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-
-
-def flip_to(tri, want):
-    """面の向きが want（(N,3)）と逆の三角形は、頂点の順番を入れ替える（glTF は反時計回りが表）"""
-    bad = (face_normals(tri) * want).sum(1) < 0
-    tri[bad] = tri[bad][:, [0, 2, 1]]
-    return tri
+    def surface(self, x, z):
+        """ブラウザの地形の面（terrain.js の三角形。マスを右上→左下の対角線で割る）の高さ。
+        地面に貼る板は、at（双一次）ではなくこちらに合わせると地面から浮かない・埋まらない"""
+        fx = np.clip((np.asarray(x) - self.x0) / self.sp, 0, self.nx - 1.001)
+        fz = np.clip((np.asarray(z) - self.z0) / self.sp, 0, self.nz - 1.001)
+        i, j = np.floor(fx).astype(int), np.floor(fz).astype(int)
+        a, b = fx - i, fz - j
+        h = self.h
+        h00, h10, h01, h11 = h[j, i], h[j, i + 1], h[j + 1, i], h[j + 1, i + 1]
+        lower = h00 + (h10 - h00) * a + (h01 - h00) * b
+        upper = h11 + (h01 - h11) * (1 - a) + (h10 - h11) * (1 - b)
+        return np.where(a + b <= 1, lower, upper)
 
 
 def prism(ring, height, ground):
@@ -83,78 +83,6 @@ def prism(ring, height, ground):
         tri = np.array([[[x, top, z] for x, z in c]])
         tris.append(flip_to(tri, np.array([[0, 1, 0]])))
     return np.concatenate(tris)
-
-
-# ── glb を書く ──
-class Glb:
-    def __init__(self):
-        self.bin = bytearray()
-        self.views, self.accessors, self.meshes, self.nodes = [], [], [], []
-        self.materials, self.images, self.textures = [], [], []
-
-    def _view(self, data, target=None):
-        while len(self.bin) % 4:
-            self.bin += b"\0"
-        view = {"buffer": 0, "byteOffset": len(self.bin), "byteLength": len(data)}
-        if target:
-            view["target"] = target
-        self.bin += data
-        self.views.append(view)
-        return len(self.views) - 1
-
-    def _accessor(self, arr, kind, target=34962):
-        arr = np.ascontiguousarray(arr)
-        comp = 5126 if arr.dtype == np.float32 else 5125
-        acc = {"bufferView": self._view(arr.tobytes(), target), "componentType": comp,
-               "count": len(arr), "type": kind}
-        if kind == "VEC3":
-            acc["min"], acc["max"] = arr.min(0).tolist(), arr.max(0).tolist()
-        self.accessors.append(acc)
-        return len(self.accessors) - 1
-
-    def material(self, name, color=None, image=None):
-        m = {"name": name, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 1}}
-        if color:
-            m["pbrMetallicRoughness"]["baseColorFactor"] = list(color) + [1]
-        if image is not None:
-            self.images.append({"bufferView": self._view(image), "mimeType": "image/jpeg"})
-            self.textures.append({"source": len(self.images) - 1})
-            m["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(self.textures) - 1}
-            m["extensions"] = {"KHR_materials_unlit": {}}   # 写真の色のまま見せる
-        self.materials.append(m)
-        return len(self.materials) - 1
-
-    def mesh(self, name, pos, normal, material, uv=None, index=None, extras=None):
-        attrs = {"POSITION": self._accessor(pos.astype(np.float32), "VEC3"),
-                 "NORMAL": self._accessor(normal.astype(np.float32), "VEC3")}
-        if uv is not None:
-            attrs["TEXCOORD_0"] = self._accessor(uv.astype(np.float32), "VEC2")
-        prim = {"attributes": attrs, "material": material}
-        if index is not None:
-            prim["indices"] = self._accessor(index.astype(np.uint32), "SCALAR", 34963)
-        self.meshes.append({"name": name, "primitives": [prim]})
-        node = {"name": name, "mesh": len(self.meshes) - 1}
-        if extras:
-            node["extras"] = extras
-        self.nodes.append(node)
-
-    def write(self, path):
-        while len(self.bin) % 4:
-            self.bin += b"\0"
-        doc = {"asset": {"version": "2.0", "generator": "GRIDVIEW blender_ref.py"},
-               "scene": 0, "scenes": [{"nodes": list(range(len(self.nodes)))}],
-               "nodes": self.nodes, "meshes": self.meshes, "materials": self.materials,
-               "accessors": self.accessors, "bufferViews": self.views,
-               "buffers": [{"byteLength": len(self.bin)}]}
-        if self.images:
-            doc.update(images=self.images, textures=self.textures, extensionsUsed=["KHR_materials_unlit"])
-        js = json.dumps(doc, ensure_ascii=False).encode("utf-8")
-        js += b" " * (-len(js) % 4)
-        total = 12 + 8 + len(js) + 8 + len(self.bin)
-        with open(path, "wb") as f:
-            f.write(struct.pack("<III", 0x46546C67, 2, total))
-            f.write(struct.pack("<II", len(js), 0x4E4F534A) + js)
-            f.write(struct.pack("<II", len(self.bin), 0x004E4942) + bytes(self.bin))
 
 
 def terrain_patch(glb, ground, photo, cx, cz, radius):
