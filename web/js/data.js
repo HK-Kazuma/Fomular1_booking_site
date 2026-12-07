@@ -1,0 +1,32 @@
+// Python（pipeline/build.py）が出力したデータを読み込む。
+// scene.json … 地形の範囲、コース中心線、ピットレーン、席の寸法
+// stands.json … スタンドとエリア（席の枠組み）
+// terrain.bin … 地形の高さ（Float32 の格子）
+
+export async function loadAssets(base = "assets/") {
+  const [scene, stands, terrainBuf] = await Promise.all([
+    fetch(base + "scene.json").then((r) => r.json()),
+    fetch(base + "stands.json").then((r) => r.json()),
+    fetch(base + "terrain.bin").then((r) => r.arrayBuffer()),
+  ]);
+  const heights = new Float32Array(terrainBuf);
+  const t = scene.terrain;
+
+  // 任意の (x, z) の地面の高さ（格子の4点から双一次補間）
+  function groundHeight(x, z) {
+    const fx = Math.min(Math.max((x - t.x0) / t.spacing, 0), t.nx - 1.001);
+    const fz = Math.min(Math.max((z - t.z0) / t.spacing, 0), t.nz - 1.001);
+    const i = Math.floor(fx), j = Math.floor(fz);
+    const a = fx - i, b = fz - j;
+    const h = (ii, jj) => heights[jj * t.nx + ii];
+    return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b;
+  }
+
+  // エリアIDからスタンドとエリアを引けるようにしておく
+  const sectionIndex = new Map();
+  for (const stand of stands) {
+    for (const section of stand.sections) sectionIndex.set(section.id, { stand, section });
+  }
+
+  return { scene, stands, heights, groundHeight, sectionIndex };
+}

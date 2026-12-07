@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GRIDVIEW — 鈴鹿サーキットの席を、座って選ぶ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js",
+        "three/addons/": "./vendor/addons/"
+      }
+    }
+  </script>
+</head>
+<body data-step="hero">
+  <canvas id="stage" aria-label="鈴鹿サーキットの3Dモデル"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#" data-action="home">GRIDVIEW</a>
+    <ol class="steps" aria-label="予約の手順">
+      <li data-for="map">場所</li>
+      <li data-for="stand">列</li>
+      <li data-for="row">席</li>
+      <li data-for="checkout">確認</li>
+    </ol>
+    <button class="cart-btn" type="button" data-action="open-cart" aria-label="カートを見る">
+      カート <span class="cart-count">0</span>
+    </button>
+  </header>
+
+  <!-- トップ（上空からの全体像） -->
+  <section class="hero" aria-labelledby="hero-title">
+    <p class="hero-event">日本グランプリ 2027<br>鈴鹿サーキット　4月2日（金）〜4日（日）</p>
+    <h1 id="hero-title">座ってから、<br>席を決める。</h1>
+    <p class="hero-lead">地形とスタンドを地図データから実寸で再現しました。気になる席をクリックすると、その席に座った視点でコースを見渡せます。</p>
+    <button class="btn btn-primary btn-large" type="button" data-action="start">チケットを購入</button>
+    <p class="hero-note">これはデモサイトです。日程・料金・空席はすべて架空で、実際の購入はできません。</p>
+  </section>
+
+  <!-- 右パネル（手順ごとに中身が変わる） -->
+  <aside class="panel" aria-live="polite">
+    <div class="panel-body" id="panel"></div>
+  </aside>
+
+  <!-- 席からの眺め -->
+  <section class="seat-hud" aria-label="選んだ席">
+    <button class="btn btn-ghost hud-back" type="button" data-action="back-to-row">席を選び直す</button>
+    <div class="hud-card">
+      <div class="hud-place" id="hud-place"></div>
+      <div class="hud-seat" id="hud-seat"></div>
+      <div class="hud-meta" id="hud-meta"></div>
+      <div class="hud-actions">
+        <button class="btn btn-primary" type="button" data-action="add-to-cart" id="hud-add">この席をカートに入れる</button>
+      </div>
+      <p class="hud-hint">ドラッグで見回す　ホイールでズーム</p>
+    </div>
+  </section>
+
+  <!-- 予約の確認・完了 -->
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+    <div class="modal-card" id="modal-card"></div>
+  </div>
+
+  <footer class="attribution">
+    © OpenStreetMap contributors / 国土地理院 標高タイル / Circuit outline: bacinger/f1-circuits
+  </footer>
+
+  <div class="loading" id="loading">鈴鹿サーキットを組み立てています…</div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

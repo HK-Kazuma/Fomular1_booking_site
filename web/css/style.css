@@ -1,0 +1,261 @@
+/* GRIDVIEW — 白い建築模型のようなサーキットに、ベストタイムの紫ひと色だけを差す */
+:root {
+  --paper: #e4e6e3;
+  --clay: #f4f4f0;
+  --ink: #1e2a32;
+  --ink-soft: #56626a;
+  --line: #c9cdca;
+  --purple: #7a2fd6;
+  --purple-soft: #efe6fb;
+  --sold: #a7adb0;
+  --panel: rgba(248, 248, 245, 0.94);
+  --display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --body: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --r-small: 6px;
+  --r-large: 14px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: var(--body);
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 15px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#stage:active { cursor: grabbing; }
+body[data-step="hero"] #stage { cursor: default; }
+
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+
+/* ── ボタン ───────────────── */
+.btn {
+  border: 1px solid var(--ink);
+  background: transparent;
+  border-radius: 999px;
+  padding: 10px 20px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.btn:hover { background: var(--ink); color: #fff; }
+.btn-primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+.btn-primary:hover { background: #5f1fb0; border-color: #5f1fb0; }
+.btn-primary:disabled { background: var(--sold); border-color: var(--sold); cursor: not-allowed; }
+.btn-large { font-size: 18px; padding: 16px 36px; }
+.btn-ghost { background: var(--panel); border-color: var(--line); }
+.btn-text { border: 0; background: none; padding: 4px 0; color: var(--ink-soft); text-decoration: underline; cursor: pointer; }
+
+/* ── 上部バー ───────────────── */
+.topbar {
+  position: fixed; top: 0; left: 0; right: 0; height: 64px;
+  display: flex; align-items: center; gap: 24px; padding: 0 28px;
+  z-index: 10; pointer-events: none;
+}
+.topbar > * { pointer-events: auto; }
+.brand {
+  font-family: var(--display); font-weight: 800; font-size: 26px; letter-spacing: .04em;
+  color: var(--ink); text-decoration: none;
+}
+.steps {
+  display: flex; gap: 4px; margin: 0 auto; padding: 4px; list-style: none;
+  background: var(--panel); border-radius: 999px; border: 1px solid var(--line);
+  counter-reset: step; opacity: 0; transition: opacity .4s;
+}
+body:not([data-step="hero"]) .steps { opacity: 1; }
+.steps li {
+  counter-increment: step; padding: 4px 14px 4px 10px; border-radius: 999px;
+  font-size: 13px; color: var(--ink-soft); white-space: nowrap;
+}
+.steps li::before {
+  content: counter(step); display: inline-grid; place-items: center;
+  width: 20px; height: 20px; margin-right: 6px; border-radius: 50%;
+  border: 1px solid currentColor; font-family: var(--display); font-weight: 600; font-size: 13px;
+}
+.steps li.is-done { color: var(--ink); }
+.steps li.is-current { background: var(--ink); color: #fff; }
+.cart-btn {
+  margin-left: auto; border: 1px solid var(--line); background: var(--panel);
+  border-radius: 999px; padding: 8px 16px; cursor: pointer; font-weight: 700; white-space: nowrap;
+}
+.cart-count {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: 4px;
+  border-radius: 11px; background: var(--ink); color: #fff; font-family: var(--display); font-size: 14px;
+}
+.cart-btn.has-items .cart-count { background: var(--purple); }
+
+/* ── トップ ───────────────── */
+.hero {
+  position: fixed; left: 56px; bottom: 72px; max-width: 520px; z-index: 5;
+  transition: opacity .5s, transform .6s;
+}
+body:not([data-step="hero"]) .hero { opacity: 0; transform: translateY(24px); pointer-events: none; }
+.hero h1 {
+  font-size: clamp(44px, 6.2vw, 84px); line-height: 1.12; margin: 8px 0 20px;
+  font-weight: 700; letter-spacing: -.02em;
+}
+.hero-event { margin: 0; font-weight: 500; color: var(--ink-soft); }
+.hero-lead { max-width: 30em; margin: 0 0 28px; }
+.hero-note { font-size: 12px; color: var(--ink-soft); margin-top: 16px; }
+
+/* ── 右パネル ───────────────── */
+.panel {
+  position: fixed; top: 80px; right: 20px; bottom: 44px; width: 380px; z-index: 6;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-large);
+  backdrop-filter: blur(10px);
+  transform: translateX(420px); transition: transform .5s cubic-bezier(.2, .8, .2, 1);
+  display: flex; flex-direction: column;
+}
+body[data-step="map"] .panel,
+body[data-step="stand"] .panel,
+body[data-step="row"] .panel { transform: none; }
+.panel-body { overflow-y: auto; padding: 22px 22px 28px; }
+.panel h2 { font-size: 22px; line-height: 1.35; margin: 0 0 6px; }
+.panel .sub { color: var(--ink-soft); font-size: 13px; margin: 0 0 18px; }
+.panel .back { margin-bottom: 10px; }
+
+.day-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 18px; }
+.day-picker label {
+  border: 1px solid var(--line); border-radius: var(--r-small); padding: 8px 6px; text-align: center;
+  font-size: 12px; line-height: 1.4; cursor: pointer; background: #fff;
+}
+.day-picker input { position: absolute; opacity: 0; }
+.day-picker label:has(input:checked) { border-color: var(--purple); background: var(--purple-soft); color: var(--purple); font-weight: 700; }
+.day-picker label:has(input:focus-visible) { outline: 3px solid var(--purple); }
+
+.stand-list { list-style: none; margin: 0; padding: 0; }
+.stand-list button {
+  width: 100%; display: grid; grid-template-columns: 58px 1fr auto; align-items: center; gap: 10px;
+  border: 0; border-top: 1px solid var(--line); background: none; padding: 10px 4px; text-align: left; cursor: pointer;
+}
+.stand-list li:last-child button { border-bottom: 1px solid var(--line); }
+.stand-list button:hover, .stand-list button.is-hover { background: var(--purple-soft); }
+.stand-code { font-family: var(--display); font-weight: 800; font-size: 26px; line-height: 1; }
+.stand-desc { font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
+.price { font-family: var(--display); font-weight: 600; font-size: 20px; white-space: nowrap; }
+.price small { font-family: var(--body); font-size: 11px; color: var(--ink-soft); margin-left: 2px; }
+
+.area-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.area-tabs button {
+  border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer;
+}
+.area-tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+.row-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.row-list button {
+  border: 1px solid var(--line); background: #fff; border-radius: var(--r-small); padding: 6px 4px;
+  cursor: pointer; text-align: center; line-height: 1.3;
+}
+.row-list button strong { display: block; font-family: var(--display); font-size: 20px; }
+.row-list button span { font-size: 11px; color: var(--ink-soft); }
+.row-list button:hover, .row-list button.is-hover { border-color: var(--purple); background: var(--purple-soft); }
+.row-list button:disabled { opacity: .45; cursor: not-allowed; }
+
+.seat-strip { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 14px; }
+.seat-strip button {
+  width: 26px; height: 26px; border-radius: 5px 5px 3px 3px; border: 1px solid var(--line); background: #fff;
+  font-family: var(--display); font-size: 12px; line-height: 1; padding: 0; cursor: pointer;
+}
+.seat-strip button:hover, .seat-strip button.is-hover { border-color: var(--purple); color: var(--purple); }
+.seat-strip button:disabled { background: var(--sold); border-color: var(--sold); color: #fff; cursor: not-allowed; }
+.seat-strip button.in-cart { background: var(--purple); border-color: var(--purple); color: #fff; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-soft); margin-bottom: 14px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line); vertical-align: -1px; margin-right: 4px; background: #fff; }
+.legend i.sold { background: var(--sold); border-color: var(--sold); }
+.legend i.mine { background: var(--purple); border-color: var(--purple); }
+.track-side { font-size: 12px; color: var(--ink-soft); display: flex; justify-content: space-between; }
+.tip { font-size: 13px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-small); padding: 10px 12px; margin-top: 16px; }
+
+/* ── 3D上のラベル ───────────────── */
+#labels { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+.stand-label {
+  position: absolute; transform: translate(-50%, -120%);
+  background: var(--ink); color: #fff; border-radius: 6px; padding: 1px 8px 2px;
+  font-family: var(--display); font-weight: 800; font-size: 17px; line-height: 1.4; white-space: nowrap;
+  pointer-events: auto; cursor: pointer; transition: background .15s;
+}
+.stand-label::after {
+  content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px;
+  border: 5px solid transparent; border-bottom: 0; border-top-color: inherit; border-top-color: var(--ink);
+}
+.stand-label.is-hover, .stand-label:hover { background: var(--purple); }
+.stand-label.is-hover::after, .stand-label:hover::after { border-top-color: var(--purple); }
+body:not([data-step="map"]) .stand-label { display: none; }
+
+.tooltip {
+  position: fixed; z-index: 8; pointer-events: none; background: var(--ink); color: #fff;
+  border-radius: 6px; padding: 4px 10px; font-size: 13px; transform: translate(14px, 14px); white-space: nowrap;
+}
+.tooltip[hidden] { display: none; }
+
+/* ── 席からの眺め ───────────────── */
+.seat-hud { position: fixed; inset: 0; z-index: 7; pointer-events: none; display: none; }
+body[data-step="seat"] .seat-hud { display: block; }
+.hud-back { position: absolute; top: 80px; left: 24px; pointer-events: auto; }
+.hud-card {
+  position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-large);
+  padding: 16px 24px 14px; min-width: 360px; text-align: center; pointer-events: auto; backdrop-filter: blur(10px);
+}
+.hud-place { font-size: 13px; color: var(--ink-soft); }
+.hud-seat { font-family: var(--display); font-weight: 800; font-size: 46px; line-height: 1.05; letter-spacing: .01em; }
+.hud-seat span { font-family: var(--body); font-weight: 500; font-size: 16px; margin: 0 10px 0 2px; }
+.hud-meta { font-size: 13px; margin: 4px 0 12px; }
+.hud-hint { font-size: 11px; color: var(--ink-soft); margin: 10px 0 0; }
+
+/* ── モーダル ───────────────── */
+.modal {
+  position: fixed; inset: 0; z-index: 20; background: rgba(30, 42, 50, .38);
+  display: grid; place-items: center; padding: 20px;
+}
+.modal[hidden] { display: none; }
+.modal-card {
+  background: var(--clay); border-radius: var(--r-large); width: min(520px, 100%); max-height: 90vh; overflow: auto;
+  padding: 28px; box-shadow: 0 30px 80px rgba(30, 42, 50, .3);
+}
+.modal-card h2 { margin: 0 0 4px; font-size: 24px; }
+.cart-lines { list-style: none; padding: 0; margin: 18px 0; }
+.cart-lines li {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center;
+  padding: 10px 0; border-top: 1px solid var(--line);
+}
+.cart-lines li:last-child { border-bottom: 1px solid var(--line); }
+.cart-lines .seat-name { font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.1; }
+.cart-lines .seat-name small { display: block; font-family: var(--body); font-weight: 400; font-size: 12px; color: var(--ink-soft); }
+.total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; margin-bottom: 18px; }
+.total .price { font-size: 30px; }
+.field { display: grid; gap: 4px; margin-bottom: 14px; font-size: 13px; font-weight: 500; }
+.field input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-small); background: #fff; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.booking-no { font-family: var(--display); font-weight: 800; font-size: 40px; letter-spacing: .04em; margin: 8px 0 4px; color: var(--purple); }
+.demo-note { font-size: 12px; color: var(--ink-soft); }
+
+.attribution { position: fixed; left: 12px; bottom: 8px; font-size: 10px; color: var(--ink-soft); z-index: 3; }
+.loading {
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--paper);
+  font-weight: 500; color: var(--ink-soft); transition: opacity .6s;
+}
+.loading.is-done { opacity: 0; pointer-events: none; }
+
+/* ── スマホ：パネルを下からのシートに ───────────────── */
+@media (max-width: 760px) {
+  .topbar { padding: 0 14px; gap: 10px; }
+  .brand { font-size: 22px; }
+  .cart-btn { padding: 6px 10px; font-size: 13px; }
+  .steps li { padding: 3px 8px 3px 4px; font-size: 0; }
+  .steps li::before { margin-right: 0; font-size: 12px; }
+  .steps li.is-current { font-size: 12px; }
+  .hero { left: 20px; right: 20px; bottom: 40px; }
+  .panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46vh; transform: translateY(110%); }
+  .hud-card { min-width: 0; width: calc(100% - 24px); bottom: 12px; padding: 12px 14px; }
+  .hud-seat { font-size: 36px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; }
+}
