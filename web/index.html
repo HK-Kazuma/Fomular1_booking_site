@@ -45,6 +45,12 @@
     <p class="hero-note">これはデモサイトです。日程・料金・空席はすべて架空で、実際の購入はできません。</p>
   </section>
 
+  <!-- 航空写真の下敷き（3Dの形と実物の位置を見比べる） -->
+  <div class="photo-toggle" id="photo-toggle" hidden>
+    <label class="photo-switch"><input type="checkbox" id="photo-on"> 航空写真</label>
+    <input type="range" id="photo-opacity" min="0.1" max="1" step="0.05" value="0.85" aria-label="航空写真の濃さ" hidden>
+  </div>
+
   <!-- 右パネル（手順ごとに中身が変わる） -->
   <aside class="panel" aria-live="polite">
     <div class="panel-body" id="panel"></div>
@@ -70,7 +76,7 @@
   </div>
 
   <footer class="attribution">
-    © OpenStreetMap contributors / 国土地理院 標高タイル / Circuit outline: bacinger/f1-circuits
+    © OpenStreetMap contributors / 国土地理院（標高タイル・シームレス空中写真） / Circuit outline: bacinger/f1-circuits
   </footer>
 
   <div class="loading" id="loading">鈴鹿サーキットを組み立てています…</div>

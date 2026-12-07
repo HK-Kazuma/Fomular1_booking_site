@@ -9,6 +9,7 @@ import { createSeats } from "./scene/seats.js";
 import { createCars } from "./scene/cars.js";
 import { createStructures } from "./scene/structures.js";
 import { createSurroundings } from "./scene/surroundings.js";
+import { createOrthoOverlay } from "./scene/ortho.js";
 import { createRig } from "./camera/rig.js";
 import { createLabels } from "./ui/labels.js";
 import { mapPanel, areaPanel, standPanel, rowPanel, yen } from "./ui/panel.js";
@@ -40,6 +41,8 @@ world.scene.add(structures.group);
 const surroundings = createSurroundings(data);
 world.scene.add(surroundings.group);
 world.onFrame((dt) => surroundings.update(dt));
+const photo = createOrthoOverlay(data, world);
+world.scene.add(photo.group);
 createCars(world, track.path);
 const rig = createRig(world, canvas);
 
@@ -477,6 +480,21 @@ document.addEventListener("pointerover", (e) => {
   if (s && store.getState().step === "row") { hover.seat = Number(s.dataset.seat); paintScene(); }
 });
 
+// ── 航空写真の下敷き ──
+{
+  const ctl = document.getElementById("photo-toggle");
+  const on = document.getElementById("photo-on");
+  const opacity = document.getElementById("photo-opacity");
+  ctl.hidden = !photo.available;   // 写真を作っていなければ切り替えも出さない
+  on.addEventListener("change", async () => {
+    opacity.hidden = !on.checked;
+    on.disabled = true;            // 初回は写真の読み込みを待つ
+    await photo.setVisible(on.checked).catch(() => { on.checked = false; opacity.hidden = true; });
+    on.disabled = false;
+  });
+  opacity.addEventListener("input", () => photo.setOpacity(Number(opacity.value)));
+}
+
 // ── 開始 ──
 rig.setDrift(CENTER, TOP_RADIUS);
 renderSteps("hero");
@@ -484,4 +502,4 @@ paintScene();
 requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, pickStand, pickArea, pickRow, pickSeat, goMap };
+window.gridview = { store, rig, data, photo, pickStand, pickArea, pickRow, pickSeat, goMap };

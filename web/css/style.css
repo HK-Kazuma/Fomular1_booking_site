@@ -235,6 +235,19 @@ body[data-step="seat"] .seat-hud { display: block; }
 .booking-no { font-family: var(--display); font-weight: 800; font-size: 40px; letter-spacing: .04em; margin: 8px 0 4px; color: var(--purple); }
 .demo-note { font-size: 12px; color: var(--ink-soft); }
 
+/* ── 航空写真の切り替え ───────────────── */
+.photo-toggle {
+  position: fixed; top: 76px; left: 24px; z-index: 6;
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+  font-size: 13px; backdrop-filter: blur(10px);
+}
+.photo-toggle[hidden], .photo-toggle input[hidden] { display: none; }
+.photo-switch { display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.photo-switch input { accent-color: var(--purple); margin: 0; }
+.photo-toggle input[type="range"] { width: 96px; accent-color: var(--purple); }
+body[data-step="seat"] .photo-toggle { top: 132px; }
+
 .attribution { position: fixed; left: 12px; bottom: 8px; font-size: 10px; color: var(--ink-soft); z-index: 3; }
 .loading {
   position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--paper);
@@ -254,6 +267,8 @@ body[data-step="seat"] .seat-hud { display: block; }
   .panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46vh; transform: translateY(110%); }
   .hud-card { min-width: 0; width: calc(100% - 24px); bottom: 12px; padding: 12px 14px; }
   .hud-seat { font-size: 36px; }
+  .photo-toggle { top: 70px; left: 10px; padding: 4px 10px; }
+  body[data-step="seat"] .photo-toggle { top: 124px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

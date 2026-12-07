@@ -2,7 +2,8 @@
 //   OSM から（structures.json）… 建物（ピットビル・VIP・チームオフィスなど）、壁、タイヤバリア、リーダータワー
 //   コースの線から作るもの     … ピットウォール、観客席の前の金網（キャッチフェンス）、スタートの門、
 //                                 グリッドの枠、ブレーキング目安の看板、屋根つきスタンドの屋根
-// 色は模型らしく白と灰色だけ（金網・ガラス・タイヤだけ少し濃く）
+// 色は模型らしく白と灰色だけ（金網・ガラス・タイヤだけ少し濃く）。
+// ただし OSM の建物の屋根だけは、航空写真から取った色（structures.json の roofColor）で塗る
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getSeatSpec } from "../booking/seatGeometry.js";
@@ -16,7 +17,10 @@ const MAT = {
   glass: new THREE.MeshStandardMaterial({ color: 0x84919a, roughness: 0.2, metalness: 0.35 }),
   steel: new THREE.MeshStandardMaterial({ color: 0x9da3a6, roughness: 0.5, metalness: 0.4 }),
   paint: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+  // 屋根の色つきの建物：色は頂点ごと（屋根の面＝写真の色、壁＝building と同じ白）
+  tinted: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85 }),
 };
+const WALL_COLOR = new THREE.Color(0xf1f2ee);
 
 // 金網：菱形の網目を透かしたテクスチャ（遠くから見ると薄い灰色の膜になる）
 function chainLink() {
@@ -144,6 +148,17 @@ function extrude(ring, base, top) {
   return g;
 }
 
+// 上を向いた面（屋根）を roof の色、ほかの面（壁）を wall の色にする
+function tint(geo, roof, wall = WALL_COLOR) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (!g.getAttribute("normal")) g.computeVertexNormals();
+  const n = g.getAttribute("normal");
+  const col = new Float32Array(n.count * 3);
+  for (let i = 0; i < n.count; i++) (n.getY(i) > 0.7 ? roof : wall).toArray(col, i * 3);
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
 // ── OSM の建物 ──
 function buildings(struct, ground, parts) {
   for (const b of struct.buildings) {
@@ -151,17 +166,22 @@ function buildings(struct, ground, parts) {
     const gs = ring.map(([x, z]) => ground(x, z));
     const minG = Math.min(...gs), maxG = Math.max(...gs);
     const top = Math.max(minG + b.height, maxG + Math.min(b.height, 2.5));
+    const roofColor = b.roofColor ? new THREE.Color(b.roofColor) : null;   // 16進の色は sRGB → 描画用の色に直る
     try {
       if (b.kind === "canopy") {
         // 屋根だけの建物（駐輪場・売店の屋根など）：屋根板と柱
-        parts.add("roof", extrude(ring, top - 0.4, top));
+        const slabGeo = extrude(ring, top - 0.4, top);
+        if (roofColor) parts.add("tinted", tint(slabGeo, roofColor, roofColor));
+        else parts.add("roof", slabGeo);
         for (const [x, z] of ring.length <= 8 ? ring : ring.filter((_, i) => i % 2 === 0)) {
           const g = ground(x, z);
           parts.add("steel", box(0.3, top - g, 0.3, x, (top + g) / 2, z));
         }
         continue;
       }
-      parts.add("building", extrude(ring, minG - 1, top));
+      const body = extrude(ring, minG - 1, top);
+      if (roofColor) parts.add("tinted", tint(body, roofColor));
+      else parts.add("building", body);
       if (b.kind === "pit") pitFacade(b, top, ground, parts);
     } catch {
       // 形が壊れている（自己交差など）ものは飛ばす

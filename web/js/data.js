@@ -4,16 +4,18 @@
 // terrain.bin … 地形の高さ（Float32 の格子）
 // structures.json … 建物・壁・タイヤバリア・タワー（無くても動く）
 // surroundings.json … 木・道路・観覧車・タンク / landcover.bin … 地面の種類（無くても動く）
+// ortho.json … 航空写真の切り分け方（写真そのものは表示を切り替えたときに読む。無くても動く）
 
 export async function loadAssets(base = "assets/") {
   const optional = (p) => p.then((r) => (r.ok ? r : null)).catch(() => null);
-  const [scene, stands, terrainBuf, structures, surroundings, landcoverBuf] = await Promise.all([
+  const [scene, stands, terrainBuf, structures, surroundings, landcoverBuf, ortho] = await Promise.all([
     fetch(base + "scene.json").then((r) => r.json()),
     fetch(base + "stands.json").then((r) => r.json()),
     fetch(base + "terrain.bin").then((r) => r.arrayBuffer()),
     optional(fetch(base + "structures.json")).then((r) => r?.json() ?? null),
     optional(fetch(base + "surroundings.json")).then((r) => r?.json() ?? null),
     optional(fetch(base + "landcover.bin")).then((r) => r?.arrayBuffer() ?? null),
+    optional(fetch(base + "ortho.json")).then((r) => r?.json() ?? null),
   ]);
   const landcover = landcoverBuf ? new Uint8Array(landcoverBuf) : null;
   const heights = new Float32Array(terrainBuf);
@@ -35,5 +37,5 @@ export async function loadAssets(base = "assets/") {
     for (const section of stand.sections) sectionIndex.set(section.id, { stand, section });
   }
 
-  return { scene, stands, heights, groundHeight, sectionIndex, structures, surroundings, landcover };
+  return { scene, stands, heights, groundHeight, sectionIndex, structures, surroundings, landcover, ortho };
 }
