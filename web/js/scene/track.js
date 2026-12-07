@@ -86,37 +86,41 @@ export function createTrack({ scene: data }) {
   const sf = ribbon(points.slice(0, 2), sides.slice(0, 2), false, () => widths[0] / 2, () => -widths[0] / 2, 0.15);
   group.add(new THREE.Mesh(sf, PAINT));
 
-  // 縁石：曲がっている区間（半径250m未満）の両側に、2mごとに濃淡を交互にした段差を置く
+  // 縁石：パイプラインが走行ラインから求めた区間（コーナーの頂点のイン側と、入口・出口のアウト側）だけに置く。
+  // 1mごとに濃淡を交互にした、幅1.5mの帯（白線のすぐ外）
   const n = points.length;
-  const kerbSpots = [];
-  for (let i = 0; i < n; i++) {
-    const a = points[(i - 3 + n) % n], b = points[(i + 3) % n];
-    const h1 = Math.atan2(points[i][2] - a[2], points[i][0] - a[0]);
-    const h2 = Math.atan2(b[2] - points[i][2], b[0] - points[i][0]);
-    let d = Math.abs(h2 - h1); if (d > Math.PI) d = 2 * Math.PI - d;
-    const radius = d > 1e-4 ? 24 / d : Infinity;
-    if (radius < 250 && bridge[i] < 1) kerbSpots.push(i);
-  }
-  const kerb = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 0.12, 2.0), new THREE.MeshStandardMaterial({ roughness: 0.6 }), kerbSpots.length * 4);
-  const km = new THREE.Matrix4();
-  const light = new THREE.Color(0xfafaf8), dark = new THREE.Color(0x8d9396);
-  let k = 0;
-  for (const i of kerbSpots) {
-    const p = points[i], q = points[(i + 1) % n];
-    const heading = Math.atan2(q[0] - p[0], q[2] - p[2]);
-    for (const sign of [1, -1]) {
-      for (const half of [0, 1]) {
-        const off = sign * (widths[i] / 2 + 0.45);
-        const t = half * 0.5;
-        const x = p[0] + (q[0] - p[0]) * (t + 0.25) + sides[i][0] * off;
-        const z = p[2] + (q[2] - p[2]) * (t + 0.25) + sides[i][1] * off;
-        km.makeRotationY(heading).setPosition(x, p[1] + 0.1, z);
-        kerb.setMatrixAt(k, km);
-        kerb.setColorAt(k, (i * 2 + half) % 2 ? light : dark);
-        k++;
+  const runs = data.track.kerbs ?? fallbackKerbs(points, bridge);
+  const STRIPE = 1.0, KERB_W = 1.5;
+  const stripes = [];
+  for (const [side, i0, len] of runs) {
+    for (let k = 0; k < len; k++) {
+      const i = (i0 + k) % n, j = (i + 1) % n;
+      const p = points[i], q = points[j];
+      const segLen = Math.hypot(q[0] - p[0], q[2] - p[2]);
+      const heading = Math.atan2(q[0] - p[0], q[2] - p[2]);
+      const pieces = Math.max(1, Math.round(segLen / STRIPE));
+      for (let m = 0; m < pieces; m++) {
+        const t = (m + 0.5) / pieces;
+        const w = widths[i] + (widths[j] - widths[i]) * t;
+        const sx = sides[i][0] + (sides[j][0] - sides[i][0]) * t, sz = sides[i][1] + (sides[j][1] - sides[i][1]) * t;
+        const off = side * (w / 2 - 0.05 + KERB_W / 2);
+        stripes.push({
+          x: p[0] + (q[0] - p[0]) * t + sx * off, z: p[2] + (q[2] - p[2]) * t + sz * off,
+          y: p[1] + (q[1] - p[1]) * t, heading, len: segLen / pieces, light: (k * pieces + m) % 2 === 0,
+        });
       }
     }
   }
+  const kerb = new THREE.InstancedMesh(new THREE.BoxGeometry(KERB_W, 0.12, 1), new THREE.MeshStandardMaterial({ roughness: 0.6 }), Math.max(1, stripes.length));
+  kerb.count = stripes.length;
+  const km = new THREE.Matrix4(), kq = new THREE.Quaternion(), ks = new THREE.Vector3(), kp = new THREE.Vector3();
+  const light = new THREE.Color(0xfafaf8), dark = new THREE.Color(0x8d9396);
+  stripes.forEach((st, k) => {
+    kq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), st.heading);
+    km.compose(kp.set(st.x, st.y + 0.1, st.z), kq, ks.set(1, 1, st.len * 1.02));
+    kerb.setMatrixAt(k, km);
+    kerb.setColorAt(k, st.light ? light : dark);
+  });
   kerb.receiveShadow = true;
   group.add(kerb);
 
@@ -158,6 +162,25 @@ export function createTrack({ scene: data }) {
   }
 
   return { group, path: createPath(points) };
+}
+
+// （予備）縁石の区間がデータに無いとき：曲がっている区間（半径250m未満）の両側
+function fallbackKerbs(points, bridge) {
+  const n = points.length;
+  const curved = points.map((_, i) => {
+    const a = points[(i - 3 + n) % n], p = points[i], b = points[(i + 3) % n];
+    let d = Math.abs(Math.atan2(b[2] - p[2], b[0] - p[0]) - Math.atan2(p[2] - a[2], p[0] - a[0]));
+    if (d > Math.PI) d = 2 * Math.PI - d;
+    return d > 1e-4 && 24 / d < 250 && bridge[i] < 1;
+  });
+  const runs = [];
+  for (let i = 0; i < n; i++) {
+    if (!curved[i]) continue;
+    let len = 1; while (i + len < n && curved[i + len]) len++;
+    runs.push([1, i, len], [-1, i, len]);
+    i += len;
+  }
+  return runs;
 }
 
 // 車を走らせるための「道のり → 位置・向き」の早見表

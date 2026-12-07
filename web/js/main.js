@@ -8,6 +8,7 @@ import { createStands } from "./scene/stands.js";
 import { createSeats } from "./scene/seats.js";
 import { createCars } from "./scene/cars.js";
 import { createStructures } from "./scene/structures.js";
+import { createSurroundings } from "./scene/surroundings.js";
 import { createRig } from "./camera/rig.js";
 import { createLabels } from "./ui/labels.js";
 import { mapPanel, areaPanel, standPanel, rowPanel, yen } from "./ui/panel.js";
@@ -36,6 +37,9 @@ world.scene.add(stands.group);
 const seats = createSeats(world);
 const structures = createStructures(data, track.path);
 world.scene.add(structures.group);
+const surroundings = createSurroundings(data);
+world.scene.add(surroundings.group);
+world.onFrame((dt) => surroundings.update(dt));
 createCars(world, track.path);
 const rig = createRig(world, canvas);
 

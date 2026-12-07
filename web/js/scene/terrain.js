@@ -1,7 +1,14 @@
 // 地形：高さの格子から面を作り、白い模型のような質感に等高線を引く
+// 地面の種類（landcover.bin）があれば、森・芝・水・砂・駐車場などを淡い色で塗り分ける
 import * as THREE from "three";
 
-export function createTerrain({ scene: data, heights }) {
+// 模型らしく、どれも白に近い淡い色
+const COVER_COLORS = {
+  none: 0xdfe1dc, farmland: 0xdcdfcd, forest: 0xc9d3c1, scrub: 0xd0d8c5, grass: 0xd4ddca,
+  pitch: 0xd0dbc7, parking: 0xd0d2d1, sand: 0xe6e0d0, water: 0xbccbd2,
+};
+
+export function createTerrain({ scene: data, heights, landcover, surroundings }) {
   const t = data.terrain;
   const { nx, nz, x0, z0, spacing } = t;
 
@@ -26,7 +33,17 @@ export function createTerrain({ scene: data, heights }) {
   geo.setIndex(index);
   geo.computeVertexNormals();
 
-  const mat = new THREE.MeshStandardMaterial({ color: 0xdfe1dc, roughness: 1, metalness: 0 });
+  // 地面の種類ごとの色（頂点ごと）
+  const classes = surroundings?.landcover?.classes;
+  const useCover = landcover && classes && landcover.length === nx * nz;
+  if (useCover) {
+    const palette = classes.map((name) => new THREE.Color(COVER_COLORS[name] ?? COVER_COLORS.none));
+    const col = new Float32Array(nx * nz * 3);
+    for (let k = 0; k < nx * nz; k++) palette[landcover[k]].toArray(col, k * 3);
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  }
+
+  const mat = new THREE.MeshStandardMaterial({ color: useCover ? 0xffffff : 0xdfe1dc, vertexColors: useCover, roughness: 1, metalness: 0 });
   // 等高線（2.5mごと、10mごとに少し濃く）。上から見たとき地形の起伏が読めるように
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
