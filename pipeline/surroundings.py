@@ -11,12 +11,13 @@ import xml.etree.ElementTree as ET
 
 import numpy as np
 import shapely
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import polygonize, unary_union
 
 import config as C
 import features
 from project import to_local
+from structures import SKIP_BUILDINGS
 from terrain import grid_axes
 
 # 地面の種類（landcover.bin の値）。後に書いたものほど優先（上に塗る）
@@ -144,8 +145,37 @@ def roads(osm, avoid):
     return out
 
 
-def trees(polys, keep_out, rng):
-    """木の位置：植生の多角形の中に、ゆらした格子で並べる（道・建物・コースなどの近くは除く）"""
+def skipped_footprint(osm, wid):
+    w = osm["ways"].get(wid)
+    if not w:
+        return None
+    pts = [to_local(*osm["nodes"][r]) for r in w["nodes"] if r in osm["nodes"]]
+    return pts if len(pts) >= 3 else None
+
+
+def stand_fronts(osm, line):
+    """スタンドとコースのあいだ（スタンドの前の通路・金網の裏・芝生の斜面）：輪郭の辺ごとに、
+    辺の両端からコースの中心線のいちばん近い点までを結んだ四角形を合わせた形（スタンドそのものも含む）"""
+    track = LineString(np.vstack([line, line[:1]]))
+    out = []
+    for polys_ in features.stands(osm).values():
+        for p in polys_:
+            ring = np.asarray(p, dtype=np.float64)
+            near = [np.array(track.interpolate(track.project(Point(*q))).coords[0]) for q in ring]
+            for k in range(len(ring)):
+                j = (k + 1) % len(ring)
+                quad = Polygon([ring[k], ring[j], near[j], near[k]])
+                if quad.is_valid and quad.area > 0.1:
+                    out.append(quad)
+                else:
+                    out.append(quad.buffer(0))
+            out.append(Polygon(ring).buffer(0))
+    return unary_union(out).buffer(3.0)
+
+
+def trees(polys, keep_out, rng, clear=None):
+    """木の位置：植生の多角形の中に、ゆらした格子で並べる（道・建物・コースなどの近くは除く）。
+    clear＝あとから除く所（スタンドの前）。乱数を引いたあとで除くので、ほかの木の位置・種類・高さは変わらない"""
     out = []
     for name, (spacing, weights, (h0, h1)) in TREES.items():
         if name not in polys:
@@ -159,7 +189,9 @@ def trees(polys, keep_out, rng):
         x, z = x[ok], z[ok]
         kind = rng.choice(3, size=len(x), p=weights)
         h = rng.uniform(h0, h1, len(x))
-        out += [[round(float(a), 1), round(float(b), 1), round(float(c), 1), int(k)] for a, b, c, k in zip(x, z, h, kind)]
+        keep = np.ones(len(x), dtype=bool) if clear is None else ~shapely.contains_xy(clear, x, z)
+        out += [[round(float(a), 1), round(float(b), 1), round(float(c), 1), int(k)]
+                for a, b, c, k in zip(x[keep], z[keep], h[keep], kind[keep])]
     return out
 
 
@@ -212,12 +244,17 @@ def build(osm, line, widths, pit, pit_w, structures):
         blocks.append(LineString(pit).buffer(pit_w / 2 + 6))
     blocks += [LineString(r["points"]).buffer(r["width"] / 2 + 1.5) for r in road_list]
     blocks += [Polygon(b["footprint"]).buffer(2.5) for b in structures["buildings"] if len(b["footprint"]) >= 3]
+    # 作らないことにした建物（structures.SKIP_BUILDINGS）の場所も、今までどおり木を置かない所にする
+    # （木を置かない所が変わると乱数の並びがずれて、ほかの木がすべて動くため）
+    skipped = [skipped_footprint(osm, wid) for wid in SKIP_BUILDINGS]
+    blocks += [Polygon(p).buffer(2.5) for p in skipped if p is not None]
     blocks += [Polygon(p).buffer(4) for polys_ in features.stands(osm).values() for p in polys_]
     for name in ("water", "sand", "parking", "pitch"):
         if name in polys:
             blocks.append(polys[name])
     keep_out = unary_union(blocks)
-    tree_list = trees(polys, keep_out, np.random.default_rng(7))
+    # スタンドとコースのあいだにも木を置かない（席からの眺めをさえぎる。B 席の前の写真にも無い）
+    tree_list = trees(polys, keep_out, np.random.default_rng(7), clear=stand_fronts(osm, line))
 
     return grid, {
         "landcover": {"file": "landcover.bin", "classes": LANDCOVER},

@@ -46,6 +46,8 @@ world.scene.add(surroundings.group);
 world.onFrame((dt) => surroundings.update(dt));
 const photo = createOrthoOverlay(data, world);
 world.scene.add(photo.group);
+// モデルに差し替える縁石（replacesKerbs）と道路（replacesFence の内側）も、建物・金網と同じように出し入れする
+for (const [id, g] of [...track.proxies, ...surroundings.proxies]) structures.proxies.set(id, g);
 const models = createModels(data, world, structures);
 world.scene.add(models.group);
 createCars(world, track.path);
@@ -517,7 +519,13 @@ document.addEventListener("pointerover", (e) => {
 rig.setDrift(CENTER, TOP_RADIUS);
 renderSteps("hero");
 paintScene();
-requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
+// シェーダーを裏で組み立ててから最初のコマを描き、それが出てから「組み立てています」を消す
+world.prepare().then(() => {
+  const off = world.onRendered(() => {
+    off();
+    requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
+  });
+});
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, photo, models, stats, pickStand, pickArea, pickRow, pickSeat, goMap };
+window.gridview = { store, rig, data, world, photo, models, stats, pickStand, pickArea, pickRow, pickSeat, goMap };

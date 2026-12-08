@@ -2,7 +2,7 @@
 
   python model_pit_exit.py   # → web/assets/models/pit-exit.glb、models.json に登録
 
-写真・航空写真から（中心線の点 16〜100。スタンドの前の範囲 model_stand_front.py の続き）：
+写真・航空写真から（中心線の点 16〜90。スタンドの前の範囲 model_stand_front.py の続き）：
   スタンドの側 … コースの縁から約2.5mの舗装、その先は壁（OSM）まで芝生
   ピットの側   … ピット出口のレーンの外側（ピットウォールが終わる所から先）に、幅約9mの芝生
   看板         … 芝生に立てる小さな看板（架空の名前。signs.py の BOARD_SIGNS）
@@ -21,7 +21,7 @@ from model_stand_front import LIFT, PAVED, WALL_T, Strip, band, fill, ray_hit, s
 
 MODEL_ID = "pit-exit"
 NAME = "ピット出口の芝生と看板"
-FROM, TO = 16, 100          # 中心線の点（スタンドの前の範囲の最後の点から）
+FROM, TO = 16, 90           # 中心線の点（スタンドの前の範囲の最後の点から、1コーナーの範囲 model_turn1.py の手前まで）
 PIT_FROM = 37               # ピットの側の芝生はここから（ピットウォールが終わる所）
 PIT_GRASS = 9.0             # ピットの側の芝生の幅
 STAND_MAX = 12.0            # スタンドの側：OSM の壁が見つからないときの芝生の幅（コースの縁から）
@@ -47,7 +47,8 @@ def measure():
     walls = [LineString(w["points"]) for w in st["walls"]]
     # スタンドの側の壁（中心線から 30m 以内）。無い所は前後の値で埋め、それも無ければ STAND_MAX
     hits = [ray_hit(strip.p[j], strip.side[j], walls, 30) for j in range(len(idx))]
-    hits = [h if h is not None and h > half[j] + 3 else None for j, h in enumerate(hits)]
+    # コースのすぐ外（縁から3〜9.5m）の壁だけ。通路の向こうの別の壁は使わない（金網の線が途切れた所で外へ飛ばないように）
+    hits = [h if h is not None and half[j] + 3 < h < half[j] + 9.5 else None for j, h in enumerate(hits)]
     wall = smooth(fill(hits)) if any(h is not None for h in hits) else half + STAND_MAX
     wall = np.minimum(wall, half + STAND_MAX)
     # ピットレーンの中心までの横の距離（ピットの側は −）。ピットレーンが終わった所はコースの中

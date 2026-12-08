@@ -2,8 +2,10 @@
 
 考え方（コースに沿って作る）：
   1. 長方形に近いスタンド（V2・Q2など）は、実際の建物の長い辺の向きのまま約24mごとに切る。
-     カーブしたスタンド（C・D・Eなど）は、近くのコース中心線を約24mごとに区切り、
+     カーブしたスタンド（D・Eなど）は、近くのコース中心線を約24mごとに区切り、
      その区切り線（コースに直角な線）で多角形を切り分ける → 1切れ = 1エリア
+     コースから離れて建つスタンド（C。FOLLOW_EDGE）は、コースではなくスタンド自身の最前列の線で同じように切り、
+     段の高さは地面に当てはめた平面に沿わせる（航空写真の段の向き・写真の一直線の列に合わせる）
   2. エリアの向き：長い辺（またはその場所のコースの進行方向）を u（席番号が増える向き。コースを向いて左→右）、
      コースから離れる向きを v（列番号が増える向き）にする → 必ずコースの方を向く
   3. 列ごとに、OSMの輪郭の中に収まる範囲だけ席を並べる（rowStart, rowSeats）
@@ -18,6 +20,7 @@
 [M1で書き直す予定のコンポーネント]
 """
 import numpy as np
+import shapely
 from shapely.geometry import LineString, Polygon
 
 import config as C
@@ -76,6 +79,81 @@ def split_along_track(poly_pts, track, tangents, lefts):
     return pieces
 
 
+def front_edge(poly, track, step=1.0):
+    """多角形の輪郭のうち、コースの方を向いている辺（スタンドの最前列の線）を、端から端への折れ線で返す。"""
+    ring = poly.exterior
+    if not ring.is_ccw:
+        ring = type(ring)(list(ring.coords)[::-1])
+    L = ring.length
+    p = np.array([ring.interpolate(d).coords[0] for d in np.arange(0, L, step)])
+    t = np.roll(p, -2, axis=0) - np.roll(p, 2, axis=0)
+    t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+    out = np.c_[t[:, 1], -t[:, 0]]                       # 反時計回りの輪郭の外向き（右手側）
+    near = track[np.argmin(np.linalg.norm(track[None, :, :] - p[:, None, :], axis=2), axis=1)]
+    w = near - p
+    w /= np.linalg.norm(w, axis=1, keepdims=True)
+    front = np.sum(out * w, axis=1) > 0.5
+    # 輪郭は輪になっているので、コースを向いた点がいちばん長く続く所を取る
+    n = len(p)
+    best, run, start = (0, 0), 0, 0
+    for i in range(2 * n):
+        if front[i % n]:
+            run += 1
+            if run > best[0]:
+                best = (run, i - run + 1)
+        else:
+            run = 0
+        if run >= n:
+            break
+    length, s0 = best
+    return p[[(s0 + k) % n for k in range(length)]]
+
+
+def split_along_edge(poly_pts, track, smooth=8.0):
+    """スタンド自身の最前列の線（コースを向いた輪郭）に沿って、約 SECTION_LEN m ごとに直角に切る。
+    コースから離れて建ち、コースと曲がり方が違うスタンド（C 席など）用：列が実際の段のとおり、スタンドの長い辺に平行になる。"""
+    from scipy.ndimage import gaussian_filter1d
+    poly = Polygon(poly_pts).buffer(0)
+    edge = front_edge(poly, track)
+    # エリアの番号をコースの進む向きにそろえる（ほかのスタンドと同じ）
+    j = int(np.argmin(np.linalg.norm(track - edge[len(edge) // 2], axis=1)))
+    if np.dot(edge[-1] - edge[0], track[(j + 1) % len(track)] - track[j - 1]) < 0:
+        edge = edge[::-1]
+    edge = np.c_[gaussian_filter1d(edge[:, 0], smooth, mode="nearest"), gaussian_filter1d(edge[:, 1], smooth, mode="nearest")]
+    seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(edge, axis=0), axis=1))]
+    d = np.arange(0, seg[-1] + 1e-6, 4.0)                 # 4m 間隔に置き直す
+    line = np.c_[np.interp(d, seg, edge[:, 0]), np.interp(d, seg, edge[:, 1])]
+    n = len(line)
+    t = np.gradient(line, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    lefts = np.c_[t[:, 1], -t[:, 0]]
+    c = np.array(poly.centroid.coords[0])
+    k0 = int(np.argmin(np.linalg.norm(line - c, axis=1)))
+    side = 1.0 if np.dot(c - line[k0], lefts[k0]) >= 0 else -1.0   # スタンドのある側（コースから離れる向き）
+    far = max(np.linalg.norm(np.array(poly.exterior.coords) - line[k0], axis=1)) + 30
+
+    # スタンドの長さを等分する（端に細い切れ端が残らないように）
+    count = max(1, int(round(seg[-1] / C.SECTION_LEN)))
+    idx = [int(round((n - 1) * i / count)) for i in range(count + 1)]
+    cuts = [(line[i], lefts[i] * side) for i in idx]
+    # 両端は、となりの切り目と平行に遠くまで伸ばす（輪郭の角で線が曲がっても帯がねじれないように）
+    a, b = idx[1] if count > 1 else idx[0], idx[-2] if count > 1 else idx[-1]
+    cuts[0] = (line[a] - t[a] * (far + 4.0 * a), lefts[a] * side)
+    cuts[-1] = (line[b] + t[b] * (far + 4.0 * (n - 1 - b)), lefts[b] * side)
+    pieces, taken = [], None
+    for k, ((pa, na), (pb, nb)) in enumerate(zip(cuts[:-1], cuts[1:])):
+        strip = Polygon([pa - na * 10, pa + na * far, pb + nb * far, pb - nb * 10]).buffer(0)
+        part = poly.intersection(strip)
+        if taken is not None:
+            part = part.difference(taken)
+        taken = strip if taken is None else taken.union(strip)
+        mid = (idx[k] + idx[k + 1]) // 2                  # 帯の中央の最前列の線の向きで並べる
+        for g in getattr(part, "geoms", [part]):
+            if g.geom_type == "Polygon" and g.area > 40:
+                pieces.append((g, line[mid], lefts[mid] * side))
+    return pieces
+
+
 def _min_rect_axis(poly):
     """多角形を囲む最小面積の長方形の、長い辺の向き（単位ベクトル）と面積の比（どれだけ長方形に近いか）。"""
     rect = poly.minimum_rotated_rectangle
@@ -124,7 +202,25 @@ def ground_slope(piece, P, away, terrain):
     return float((h[1] - h[0]) / depth)
 
 
-def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False):
+def ground_plane(piece, P, u, v, terrain, step=2.0):
+    """エリアの下の地面に当てはめた平面 [c0, cu, cv]（高さ = c0 + cu×(Pからのu) + cv×(Pからのv)）。
+    c0 は、平面が地面のどこよりも下にならないように持ち上げてある（段が地面に埋まらない）。"""
+    x0, z0, x1, z1 = piece.bounds
+    gx, gz = np.meshgrid(np.arange(x0, x1, step), np.arange(z0, z1, step))
+    pts = np.c_[gx.ravel(), gz.ravel()]
+    pts = pts[shapely.contains_xy(piece, pts[:, 0], pts[:, 1])]
+    if len(pts) < 6:
+        pts = np.array(piece.exterior.coords)
+    h = terrain.height_at(pts[:, 0], pts[:, 1])
+    A = np.c_[np.ones(len(pts)), (pts - P) @ u, (pts - P) @ v]
+    c, *_ = np.linalg.lstsq(A, h, rcond=None)
+    c[0] += float(np.max(h - A @ c))
+    return c
+
+
+def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False, planar=False, aisle=(0.0, 0.0)):
+    """planar … 地面の細かい凹凸を拾わず、エリアの下の地面に当てはめた平面に沿って段を置く（列が一直線につながる）
+    aisle  … 列の左の端・右の端（コースを向いて）に空ける階段の幅(m)。席はその内側に並べる"""
     spec_pitch, depth_row = C.SEAT_PITCH, C.ROW_DEPTH
     v = away / np.linalg.norm(away)
     facing = -v
@@ -140,6 +236,10 @@ def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False):
     front = np.linspace(origin2, origin2 + u * (umax - umin), 10)
     front_ground = terrain.height_at(front[:, 0], front[:, 1])
     prev_tops, prev_start = [float(np.max(front_ground))], 0.0   # 1つ前の列のブロックごとの高さ
+    plane = None
+    if planar:
+        plane = ground_plane(piece, P, u, v, terrain)      # ブロックの位置（a0, a1, vc）と同じく P から測る
+        prev_tops = [-np.inf]                              # 平面はもう地面より上にあるので、最前列の地面で持ち上げない
 
     def prev_top_at(a):
         """1つ前の列の、u位置 a（原点からm）にあるブロックの高さ"""
@@ -156,7 +256,7 @@ def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False):
             continue
         coords = np.array([c for g in getattr(seg, "geoms", [seg]) for c in g.coords])
         ts = (coords - P) @ u
-        s0, s1 = ts.min() + 0.15, ts.max() - 0.15
+        s0, s1 = ts.min() + 0.15 + aisle[0], ts.max() - 0.15 - aisle[1]
         seats = max(0, int((s1 - s0) // spec_pitch))
         start = float(s0 - umin)
         # 列を BLOCK_SEATS 席ごとのブロックに分け、ブロックごとに地面を測る
@@ -166,9 +266,12 @@ def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False):
             a0 = s0 + k * block_w
             a1 = min(s0 + (k + 1) * block_w, s0 + max(seats, 1) * spec_pitch)
             line = np.linspace(0, 1, 6)[:, None]
-            g_pts = np.vstack([(P + u * a0 + v * (vc + dv)) * (1 - line) + (P + u * a1 + v * (vc + dv)) * line
-                               for dv in (-0.4, 0.4)])
-            ground = float(np.max(terrain.height_at(g_pts[:, 0], g_pts[:, 1])))
+            if plane is not None:
+                ground = float(plane[0] + plane[1] * (a0 + a1) / 2 + plane[2] * vc)
+            else:
+                g_pts = np.vstack([(P + u * a0 + v * (vc + dv)) * (1 - line) + (P + u * a1 + v * (vc + dv)) * line
+                                   for dv in (-0.4, 0.4)])
+                ground = float(np.max(terrain.height_at(g_pts[:, 0], g_pts[:, 1])))
             mid = start + (k + 0.5) * block_w
             tops.append(max(prev_top_at(mid) + min_rise, ground + 0.3))
         if not hillside:
@@ -185,7 +288,9 @@ def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False):
 
     under = np.array(piece.exterior.coords)
     base = float(min(np.min(terrain.height_at(under[:, 0], under[:, 1])), np.min(front_ground))) - 1.5
+    extra = {"aisles": [aisle[0], aisle[1]]} if any(aisle) else {}
     return {
+        **extra,
         "origin": [round(float(origin2[0]), 2), round(float(np.min(front_ground)), 2), round(float(origin2[1]), 2)],
         "u": [round(float(u[0]), 5), round(float(u[1]), 5)],
         "v": [round(float(v[0]), 5), round(float(v[1]), 5)],
@@ -219,6 +324,58 @@ PRICE = {
 }
 DEFAULT_PRICE = 38000
 
+# 列をスタンド自身の最前列の線に平行にするスタンド（航空写真で、段がコースの曲がりではなくスタンドの長い辺に沿っているもの）。
+# C 席はコースから約60m離れて真っすぐ建つので、コースの法線で切ると両端（2コーナー側・S字側）の列が30°以上ねじれる。
+# 段の高さも、エリアの下の地面に当てはめた平面に沿わせる（斜面を切って作った観客席で、列が一直線につながっている）
+FOLLOW_EDGE = {"C"}
+
+# 席の横に階段（通路）を空けるスタンド：幅(m)。D 席の写真では、ベンチの列のあいだにコンクリートの階段がある。
+# エリアの左の端（コースを向いて。となりのエリアとの境）に1本、スタンドの右の端（最初のエリアの右）にも1本空ける。
+# エリアはコースの進む向きに並び、エリアの左の端がつぎのエリアの右の端と接する（split_along_track）
+AISLE = {"D1〜D4": 1.2, "D5": 1.2}
+
+# 2階席：1階席（下の段のスタンド）の後ろの列の上へ張り出して建つスタンド。名前 → (1階席の名前, 張り出し m)。
+# B 席の写真では、B2 の床が B1 の後ろの列の上に張り出し（B1 の後ろは屋根の下）、B2 は1階の上から段が始まる。
+# OSM の輪郭は B1（前）と B2（後ろ）が並んでいるだけなので、B2 の段を B1 の後ろの列の上の高さまで上げる。
+# 張り出し（床・前の看板・手すり）は pipeline/model_b_stand.py のモデル
+UPPER_TIER = {"B2": ("B1", 4.8)}      # 張り出し 4.8m ＝ 6段 × 列の奥行き 0.8m
+# 張り出しの形（model_b_stand.py もこの値で作る）：B2 の段の傾きのまま、前へ STEP_D ごとに UPPER_STEP_RISE 下がる段。
+# 先の端に梁（看板）と手すり。前へ下げるほど、2階の最前列から手前（通路・金網）が手すりに隠れずに見える
+UPPER_HEADROOM = 2.2    # 張り出しの下：1階席の段の上から、張り出しの先の梁の下まで
+UPPER_SLAB = 0.5        # 張り出しの床の厚さ
+UPPER_BEAM = 0.6        # 先の梁が床の裏から下へ出る深さ（梁の前の面に大きな看板。写真では1階席から見上げる白・赤の帯）
+UPPER_STEPS, UPPER_STEP_RISE = 6, 0.2    # 張り出しの段の数（奥行きは列と同じ）と、1段の下がり
+# 2階席は柱で持ち上げた斜めの床（下は1階席の後ろから続く通路。柱・階段・部屋は model_b_stand.py）。
+# 段は列の上面からこの厚さだけ（stands.js が section.deckDepth を見て、地面まで埋めずに床の厚さで止める）。
+# 張り出しの裏（最初の段の下）と同じ高さにそろえる
+UPPER_DECK = UPPER_STEP_RISE + UPPER_SLAB
+
+
+def raise_upper_tier(upper, lower, overhang):
+    """2階席（upper）の段を、1階席（lower）の張り出しの下になる列より上へ持ち上げる。
+    最前列の段 = 張り出しの下の1階席の段の一番高い所 + 天井までの高さ + 床の厚さ + 通路からの段差。
+    そこから1列ごとに ROW_RISE ずつ上げる（建物のスタンドと同じ）。2階の床は全体で同じ高さ"""
+    reach = shapely.union_all([Polygon(s["footprint"]) for s in upper["sections"]]).buffer(overhang + 0.5)
+    under = []
+    for sec in lower["sections"]:
+        o, u, v = np.array(sec["origin"])[[0, 2]], np.array(sec["u"]), np.array(sec["v"])
+        for r, (start, n, tops) in enumerate(zip(sec["rowStart"], sec["rowSeats"], sec["rowTops"])):
+            for k, top in enumerate(tops):
+                a = start + min((k + 0.5) * C.BLOCK_SEATS, max(n, 1) - 0.5) * C.SEAT_PITCH
+                p = o + u * a + v * (r + 0.5) * C.ROW_DEPTH
+                if shapely.contains_xy(reach, p[0], p[1]):
+                    under.append(top)
+    if not under:
+        return None
+    drop = UPPER_STEPS * UPPER_STEP_RISE
+    deck = max(under) + UPPER_HEADROOM + UPPER_BEAM + UPPER_SLAB + drop
+    for sec in upper["sections"]:
+        sec["rowTops"] = [[round(deck + r * C.ROW_RISE, 2)] * len(tops) for r, tops in enumerate(sec["rowTops"])]
+        sec["deckDepth"] = round(UPPER_DECK, 2)
+    upper["upper"] = {"over": lower["id"], "overhang": overhang, "steps": UPPER_STEPS, "stepRise": UPPER_STEP_RISE,
+                      "slab": UPPER_SLAB, "beam": UPPER_BEAM, "lowerTop": round(max(under), 2)}
+    return deck
+
 
 def build_stands(stand_polys, track_pts, terrain):
     tangents, lefts = _tangents(track_pts)
@@ -227,7 +384,9 @@ def build_stands(stand_polys, track_pts, terrain):
         pieces = []
         for poly in stand_polys[name]:
             _, fill, _ = _min_rect_axis(Polygon(poly).buffer(0))
-            if fill > 0.85:
+            if name in FOLLOW_EDGE:
+                pieces += split_along_edge(poly, track_pts)             # コースと離れたスタンド：自分の最前列の線に沿って
+            elif fill > 0.85:
                 pieces += split_rectangular(poly, track_pts)            # まっすぐなスタンド：建物の向きのまま
             else:
                 pieces += split_along_track(poly, track_pts, tangents, lefts)  # カーブしたスタンド：コースに沿って
@@ -237,9 +396,16 @@ def build_stands(stand_polys, track_pts, terrain):
         hillside = bool(slopes) and float(np.median(slopes)) * C.ROW_DEPTH >= C.HILLSIDE_SLOPE
         min_rise = C.HILLSIDE_RISE if hillside else C.ROW_RISE
         sections = []
+        w = AISLE.get(name, 0.0)
+        small = lambda f: sum(f["rowSeats"]) < 20 or f["seatsPerRow"] < 10
         for piece, P, away in pieces:
-            f = section_frame(piece, P, away, terrain, min_rise, hillside)
-            if sum(f["rowSeats"]) < 20 or f["seatsPerRow"] < 10:
+            # 最初のエリアは右の端（スタンドの端）にも階段。階段を取ると小さすぎるエリアは、階段を減らして残す（形を変えない）
+            tries = [(w, w), (w, 0.0), (0.0, 0.0)] if not sections else [(w, 0.0), (0.0, 0.0)]
+            for aisle in dict.fromkeys(tries):
+                f = section_frame(piece, P, away, terrain, min_rise, hillside, planar=name in FOLLOW_EDGE, aisle=aisle)
+                if not small(f):
+                    break
+            if small(f):
                 continue
             k = len(sections) + 1
             f.update({"id": f"{name}-{k}", "label": f"エリア{k}",
@@ -250,4 +416,36 @@ def build_stands(stand_polys, track_pts, terrain):
         out.append({"id": name, "name": f"{name}席", "price": PRICE.get(name, DEFAULT_PRICE), "hillside": hillside,
                     "capacity": total, "center": [round(float(center[0]), 1), round(float(center[1]), 1)],
                     "sections": sections})
+    by_id = {s["id"]: s for s in out}
+    for name, (below, overhang) in UPPER_TIER.items():
+        if name in by_id and below in by_id:
+            raise_upper_tier(by_id[name], by_id[below], overhang)
     return out
+
+
+def main():
+    """stands.json だけを作り直す（席の並べ方を変えたとき。build.py と同じ手順で、地形・コースなどは書き換えない）。
+      python seats.py"""
+    import json
+
+    import features
+    import terrain as T
+    osm = features.load_osm()
+    line, _ = features.track_centerline(osm)
+    stand_list = build_stands(features.stands(osm), line, T.Terrain())
+    corners = features.named_corners(osm)
+    for st in stand_list:
+        st["corner"] = features.nearest_corner(corners, *st["center"])
+    (C.OUT / "stands.json").write_text(json.dumps(stand_list, ensure_ascii=False), encoding="utf-8")
+    print("stands", len(stand_list), "seats total", sum(s["capacity"] for s in stand_list))
+    for s in stand_list:
+        if "upper" in s:
+            u = s["upper"]
+            print(f"  {s['id']}: 2階席（{u['over']} の上へ {u['overhang']}m 張り出し、最前列の段 {s['sections'][0]['rowTops'][0][0]}m、"
+                  f"張り出しの下の {u['over']} の段の一番上 {u['lowerTop']}m）")
+        if s["id"] in AISLE:
+            print(f"  {s['id']}: {s['capacity']}席・{len(s['sections'])}エリア（階段 {AISLE[s['id']]}m）")
+
+
+if __name__ == "__main__":
+    main()

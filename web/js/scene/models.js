@@ -13,7 +13,8 @@
 //       "castShadow": true,       // 省略可。false なら影を落とさない（影の描き直しが軽くなる）
 //       "replacesRoofs": ["V2"],  // 省略可。モデルが屋根を持つスタンド（structures.js の自動の屋根を隠す）
 //       "hideWith": { "roof-V2": ["V1", "V2"] },  // 省略可。上から席を選ぶとき、そのスタンドを選んでいたら隠す部分（glTF のノード名）
-//       "replacesFence": [[x, z], …]  // 省略可。この多角形の内側の自動の金網（structures.js）を隠す（モデルが金網を持つとき）
+//       "replacesFence": [[x, z], …]  // 省略可。この多角形の内側の自動の金網・OSM の壁（structures.js）・道路（surroundings.js）を隠す
+//       "replacesKerbs": [[x, z], …]  // 省略可。この多角形の内側の自動の縁石（track.js）を隠す（モデルが縁石を持つとき）
 //     }]
 //   }
 //
@@ -52,7 +53,7 @@ export function createModels(data, world, structures) {
   const camPos = new THREE.Vector3();
 
   const entries = list.map((m) => {
-    const ids = [...(m.replaces ?? []), ...(m.replacesFence ? [`fence-${m.id}`] : [])];
+    const ids = [...(m.replaces ?? []), ...(m.replacesFence ? [`fence-${m.id}`, `roads-${m.id}`] : []), ...(m.replacesKerbs ? [`kerbs-${m.id}`] : [])];
     const proxyList = ids.map((id) => proxies.get(String(id))).filter(Boolean);
     // 距離を測る中心：差し替える建物の中心（無ければ position）
     const box = new THREE.Box3();
@@ -83,6 +84,9 @@ export function createModels(data, world, structures) {
       e.object = gltf.scene;
       e.object.name = e.m.id;
       place(e.object, e.m);
+      // 見せる前にシェーダーを裏で組み立てておく（見せたコマで画面が固まらないように）。
+      // うまくいかなくても、描くときに組み立てられるのでそのまま進む
+      try { await world.compile(e.object); } catch { /* そのまま */ }
       e.object.visible = false;
       group.add(e.object);
       e.state = "ready";

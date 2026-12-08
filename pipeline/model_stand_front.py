@@ -162,9 +162,11 @@ def band(B, mat, strip, ground, l0, l1, lift=LIFT, along=4, step=2.0):
                 B.quad(mat, *q3, [0, 1, 0])
 
 
-def wall_and_fence(B, Bmesh, strip, ground, wall_lat):
-    """壁（両面に看板）と、上の金網（支柱・折れた上の端・手すり）"""
-    line = LineString(strip.at(wall_lat))
+def wall_and_fence(B, Bmesh, pts, ground, cells_track=signs.GARAGE_CELLS, cells_back=signs.GARAGE_CELLS, post_every=POST_EVERY):
+    """壁（両面に看板）と、上の金網（支柱・折れた上の端・手すり）。pts＝壁の線（平面の点の列）。
+    コースは線の進む向きの右（横の向きの −）にある前提（金網の上の端はそちらへ折れる）。
+    cells_track・cells_back＝コース側・裏側の看板（signs のアトラスの番号の列。None なら看板なし）"""
+    line = LineString(pts)
     L = line.length
 
     def frame(dist):
@@ -197,10 +199,11 @@ def wall_and_fence(B, Bmesh, strip, ground, wall_lat):
                [t[0] * sgn, 0, t[1] * sgn])
 
     # 看板（コース側とスタンド側。となり合う看板の色が続かないように飛ばす）
-    cells = signs.GARAGE_CELLS
     np_ = int(L // PANEL_LEN)
     pad = (L - np_ * PANEL_LEN) / 2
-    for face, sgn, step in (("track", -1, 5), ("stand", 1, 7)):
+    for face, sgn, step, cells in (("track", -1, 5, cells_track), ("stand", 1, 7, cells_back)):
+        if not cells:
+            continue
         for c in range(np_):
             (pa, sa, ga), (pb, sb, gb) = frame(pad + c * PANEL_LEN + 0.1), frame(pad + (c + 1) * PANEL_LEN - 0.1)
             off = WALL_T / 2 + 0.02
@@ -211,7 +214,7 @@ def wall_and_fence(B, Bmesh, strip, ground, wall_lat):
                             [a[0], ga + 0.95, a[1]], signs.cell_uv(cell), nrm)
 
     # 支柱と金網
-    k = max(1, int(round(L / POST_EVERY)))
+    k = max(1, int(round(L / post_every)))
     posts = [frame(L * c / k) for c in range(k + 1)]
     lean, rise = FENCE_LEAN
     for p, s, g in posts:
@@ -288,7 +291,7 @@ def build():
     band(B, "walk", strip, ground, road1, stand_lat + 0.4, step=0.8)   # スタンドの前は地面が上がるので細かく。腰壁の下まで
     for l0, l1 in ((road0 + 0.15, road0 + 0.3), (road1 - 0.3, road1 - 0.15)):   # 道の両端の白線（幅15cm）
         band(B, "line", strip, ground, l0, l1, lift=LIFT + 0.02)
-    line = wall_and_fence(B, Bmesh, strip, ground, wall_lat)
+    line = wall_and_fence(B, Bmesh, strip.at(wall_lat), ground)
     stand_parapet(B, stand, ground)
 
     # 自動の金網を隠す範囲：最初と最後の点の少し内側から（その外の区間は自動の金網のまま）

@@ -100,6 +100,40 @@ def board_atlas_jpeg():
     return buf.getvalue(), img
 
 
+# スタンドの上の広告塔（B 席の後ろ）の看板（横:縦 = 8:3）。白地に色の字（B 席の写真の雰囲気）。名前は作りもの
+BILLBOARD_SIGNS = [
+    ("KAMORI", "#ffffff", "#1d4fa0"),
+    ("TOVANI", "#ffffff", "#15181c"),
+    ("SEIKURA", "#ffffff", "#c8102e"),
+    ("NEXARU", "#1d4fa0", "#ffffff"),
+    ("LUMATIQ", "#ffffff", "#d18f00"),
+    ("ORVEX", "#c8102e", "#ffffff"),
+    ("MIRAKO", "#ffffff", "#0f6e5a"),
+    ("ZENTARO", "#15181c", "#f2c300"),
+]
+BILL_W, BILL_H = 512, 192
+
+
+def billboard_atlas_jpeg():
+    """広告塔の看板のアトラス（BILL_W × BILL_H の看板を縦に並べる）。白地の看板は細い灰色の枠つき"""
+    img = Image.new("RGB", (BILL_W, BILL_H * len(BILLBOARD_SIGNS)), "#eceeec")
+    d = ImageDraw.Draw(img)
+    for i, (name, bg, fg) in enumerate(BILLBOARD_SIGNS):
+        y = i * BILL_H
+        d.rectangle([0, y, BILL_W, y + BILL_H], fill=bg)
+        if bg == "#ffffff":
+            d.rectangle([3, y + PAD + 2, BILL_W - 4, y + BILL_H - PAD - 3], outline="#c9cdd0", width=3)
+        draw_text(d, name, 0, BILL_W, y + PAD + 34, y + BILL_H - PAD - 34, fg)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=90)
+    return buf.getvalue(), img
+
+
+def billboard_uv(i):
+    h = BILL_H * len(BILLBOARD_SIGNS)
+    return (0.0, (i * BILL_H + PAD) / h, 1.0, ((i + 1) * BILL_H - PAD) / h)
+
+
 def board_uv(i):
     h = BOARD_H * len(BOARD_SIGNS)
     return (0.0, (i * BOARD_H + PAD) / h, 1.0, ((i + 1) * BOARD_H - PAD) / h)
