@@ -19,9 +19,10 @@ export const STAND_STYLE = {
   // ベンチは厚い板を、2m おきのコンクリートの台に載せる（写真：脚は席ごとではない）
   "D1〜D4": { seat: 0xdfbea6, bench: true, floor: 0x9d9b95, legs: 2.0, legColor: 0xb3b1aa },
   D5: { seat: 0xdfbea6, bench: true, floor: 0x9d9b95, legs: 2.0, legColor: 0xb3b1aa },
+  // E：白いベンチ（厚い板を 2m おきの台に載せる）と、コンクリートの床（E 席の写真から）
+  E: { seat: 0xe7e6e1, bench: true, floor: 0xa3a19b, legs: 2.0, legColor: 0xbab8b1 },
   // 写真がまだ無いスタンド：場所を選ぶときに白いままにならないよう、おおまかな色（floor だけ）をつける。
   // 座席の列は描かず、スタンドの塊ぜんたいがこの色になる。写真から細かい色が分かったら seat などを足して置き換える
-  E: { floor: 0x7fa6c9 },
   G: { floor: 0xc9a27f },
   L: { floor: 0x8bb58a },
   M: { floor: 0xc98f8f },
