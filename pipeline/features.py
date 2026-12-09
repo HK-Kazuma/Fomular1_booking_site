@@ -230,11 +230,48 @@ def _pit_way(osm):
     return None
 
 
-def pit_lane(osm):
-    """ピットレーンの中心線（4m間隔）。コースと同じように折れ線の角をならす（両端は動かさない）。"""
+# ピット出口（航空写真・A 席からの写真から）。OSM の Pit Lane は出口の手前（コースの点 57 あたり）からコースに重なって
+# 引かれているが、実際はコースの縁から約 8m の芝生をはさんで幅 6m のレーンが点 96 まで続き、芝生の先（点 96〜101）で合流する。
+# (コースの点, レーンの中心の横の距離 m（track.js と同じ左右。ピットの側が −）, レーンの幅 m)。間は直線で補う。
+# 最初の点は OSM の線からの続き（横の距離はそこでの OSM の線に合わせる）
+PIT_EXIT = [(44, None, None), (56, -12.6, 9.0), (62, -17.8, 6.5), (66, -18.6, 6.0), (95, -18.6, 6.0), (97, -16.6, 6.0),
+            (99, -13.0, 6.0), (101, -9.0, 6.0), (103, -6.4, 6.0)]
+
+
+def _track_sides(line):
+    n = len(line)
+    t = line[(np.arange(n) + 1) % n] - line[(np.arange(n) - 1) % n]
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    return np.c_[t[:, 1], -t[:, 0]]                  # track.js・model_stand_front.Strip と同じ左右の向き
+
+
+def pit_exit(pit, width, line):
+    """ピット出口を PIT_EXIT の形に置き直す。返り値：中心線（4m間隔）と点ごとの幅"""
+    side = _track_sides(line)
+    s0 = PIT_EXIT[0][0]
+    j = int(np.argmin(np.linalg.norm(pit - line[s0], axis=1)))        # 出口の置き直しを始める OSM の点
+    lat0 = float((pit[j] - line[s0]) @ side[s0])
+    table = [(s, lat0 if lat is None else lat, width if w is None else w) for s, lat, w in PIT_EXIT]
+    st, lat, wid = (np.array(c, dtype=np.float64) for c in zip(*table))
+    idx = np.arange(st[0], st[-1] + 1)
+    lat_i, wid_i = np.interp(idx, st, lat), np.interp(idx, st, wid)
+    ii = idx.astype(int)
+    tail = line[ii] + side[ii] * lat_i[:, None]
+    pts = np.vstack([pit[:j], tail])
+    widths = np.r_[np.full(j, width), wid_i]
+    # 4m間隔に置き直す（幅も道のりで補う）
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+    s = np.r_[np.arange(0, d[-1], 4.0), d[-1]]
+    out = np.c_[np.interp(s, d, pts[:, 0]), np.interp(s, d, pts[:, 1])]
+    return out, np.interp(s, d, widths)
+
+
+def pit_lane(osm, line=None, width=None):
+    """ピットレーンの中心線（4m間隔）と点ごとの幅。コースと同じように折れ線の角をならす（両端は動かさない）。
+    line（コースの中心線）を渡すと、出口を航空写真の形（PIT_EXIT）に置き直す。渡さなければ幅は None"""
     w = _pit_way(osm)
     if w is None:
-        return None
+        return None, None
     pts = np.array([to_local(*osm["nodes"][r]) for r in w["nodes"] if r in osm["nodes"]])
     dense = resample(pts, 1.0)
     k = int(3 * C.TRACK_SMOOTH)
@@ -244,7 +281,10 @@ def pit_lane(osm):
     wts = np.exp(-0.5 * (x / C.TRACK_SMOOTH) ** 2)
     wts /= wts.sum()
     sm = np.c_[np.convolve(pad[:, 0], wts, "valid"), np.convolve(pad[:, 1], wts, "valid")]
-    return resample(np.vstack([sm, dense[-1:]]), 4.0)
+    pit = resample(np.vstack([sm, dense[-1:]]), 4.0)
+    if line is None:
+        return pit, None
+    return pit_exit(pit, width if width is not None else pit_width(osm), line)
 
 
 def pit_width(osm):
@@ -255,8 +295,20 @@ def pit_width(osm):
         return C.PIT_WIDTH
 
 
+# OSM の輪郭が実際とずれているスタンドの輪郭（ローカル座標 x, z）。航空写真のベンチの緑から測り、OSM の輪郭と合わせたもの。
+#   C 席 … OSM は最前列の線は合っているが、奥行きが 4〜6m 足りない（写真では最後列が裏の道の際まである）
+STAND_OUTLINE = {
+    "C": [[713.0, 373.7], [684.5, 349.0], [674.5, 359.3], [686.0, 370.6], [683.9, 374.1], [701.8, 392.2],
+          [709.8, 404.8], [725.2, 419.2], [724.2, 421.8], [738.8, 437.8], [738.8, 441.2], [742.2, 445.2],
+          [785.8, 484.2], [795.2, 495.8], [802.2, 499.8], [817.2, 515.8], [846.2, 541.2], [870.2, 557.8],
+          [875.2, 557.8], [879.2, 562.8], [893.0, 571.3], [914.8, 576.8], [917.6, 575.9], [918.5, 562.2],
+          [903.2, 555.2], [891.9, 546.9], [751.0, 413.7]],
+}
+
+
 def stands(osm):
-    """名前のついたスタンドを {名前: [多角形(N×2), ...]} で返す。同じ名前の区画が複数あることもある。"""
+    """名前のついたスタンドを {名前: [多角形(N×2), ...]} で返す。同じ名前の区画が複数あることもある。
+    STAND_OUTLINE にあるスタンドは、その輪郭に置き換える。"""
     out = {}
     for w in osm["ways"].values():
         t = w["tags"]
@@ -268,6 +320,9 @@ def stands(osm):
         poly = np.array([to_local(*osm["nodes"][r]) for r in w["nodes"] if r in osm["nodes"]])
         if len(poly) >= 4:
             out.setdefault(name.replace("１～", "1〜"), []).append(poly[:-1])
+    for name, poly in STAND_OUTLINE.items():
+        if name in out:
+            out[name] = [np.array(poly)]
     return out
 
 

@@ -1,5 +1,8 @@
 // コース：中心線の点列から路面の帯・白線・路肩の壁を作る
 import * as THREE from "three";
+import { START_LINE } from "./layout.js";
+import { modelAreas } from "./areas.js";
+import { pointGrid, lineDistance } from "./spatial.js";
 
 // 点列の各点で「左向きの水平ベクトル」を求める
 function sideVectors(pts, closed) {
@@ -62,11 +65,38 @@ function walls(pts, sides, widths, depths, closed) {
   return g;
 }
 
+// mask が true の点だけの、ひと続きの区間（添字の列）に分ける。closed なら周回の切れ目をまたいでつなぐ
+function runsOf(mask, closed) {
+  const n = mask.length, runs = [];
+  let cur = [];
+  for (let i = 0; i < n; i++) {
+    if (mask[i]) cur.push(i);
+    else if (cur.length) { runs.push(cur); cur = []; }
+  }
+  if (cur.length) runs.push(cur);
+  if (closed && runs.length > 1 && mask[0] && mask[n - 1]) runs[0] = [...runs.pop(), ...runs[0]];
+  if (closed && runs.length === 1 && runs[0].length === n) runs[0].push(0);   // 一周ぜんぶ
+  return runs.filter((r) => r.length >= 2);
+}
+
+// 区間ごとの帯（fnLeft・fnRight は元の点の添字で受け取る）。
+// ribbon は左 > 右のときに表が上を向くので、大きい方を左にする（右側の線が裏返って見えなくならないように）
+function ribbonRuns(pts, sides, runs, fnLeft, fnRight, lift, mat) {
+  const g = new THREE.Group();
+  const L = (i) => Math.max(fnLeft(i), fnRight(i)), R = (i) => Math.min(fnLeft(i), fnRight(i));
+  for (const idx of runs) {
+    const geo = ribbon(idx.map((i) => pts[i]), idx.map((i) => sides[i]), false, (k) => L(idx[k]), (k) => R(idx[k]), lift);
+    g.add(new THREE.Mesh(geo, mat));
+  }
+  return g;
+}
+
 const ASPHALT = new THREE.MeshStandardMaterial({ color: 0x6b7074, roughness: 0.95 });
 const PAINT = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
 const CONCRETE = new THREE.MeshStandardMaterial({ color: 0xb4b9b6, roughness: 1, side: THREE.DoubleSide });
 
-export function createTrack({ scene: data }) {
+export function createTrack(all) {
+  const { scene: data } = all;
   const group = new THREE.Group();
   const { points, widths, bridge } = data.track;
   const sides = sideVectors(points, true);
@@ -75,16 +105,30 @@ export function createTrack({ scene: data }) {
   road.receiveShadow = true;
   group.add(road);
 
-  // 両端の白線（幅0.35m）
+  // 両端の白線（幅0.35m）。ピットレーンが重なる所（入口・出口でコースに寄る所）は引かない
+  const pitPts = data.pit?.points ?? [];
+  const pitHalf = (data.pit?.width ?? 0) / 2;
+  const pitDist = lineDistance(pitPts, false);
   for (const sign of [1, -1]) {
     const edge = (i) => sign * (widths[i] / 2 - 0.4);
-    const line = ribbon(points, sides, true, edge, (i) => edge(i) - sign * 0.35, 0.14);
-    group.add(new THREE.Mesh(line, PAINT));
+    const free = points.map((p, i) => {
+      if (!pitPts.length) return true;
+      const lat = edge(i) - sign * 0.175;
+      return pitDist(p[0] + sides[i][0] * lat, p[2] + sides[i][1] * lat, pitHalf + 0.2) > pitHalf + 0.2;
+    });
+    group.add(ribbonRuns(points, sides, runsOf(free, true), edge, (i) => edge(i) - sign * 0.35, 0.14, PAINT));
   }
 
-  // スタート／フィニッシュライン（中心線の最初の点）
-  const sf = ribbon(points.slice(0, 2), sides.slice(0, 2), false, () => widths[0] / 2, () => -widths[0] / 2, 0.15);
-  group.add(new THREE.Mesh(sf, PAINT));
+  // スタートライン（layout.js。航空写真のグリッドの先の白線）
+  const path = createPath(points);
+  {
+    const p = path.at(START_LINE);
+    const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+    const k = path.nearest(p.x, p.z).index;
+    const two = [[p.x - fx * 0.5, p.y, p.z - fz * 0.5], [p.x + fx * 0.5, p.y, p.z + fz * 0.5]];
+    const sd = [[fz, -fx], [fz, -fx]];
+    group.add(new THREE.Mesh(ribbon(two, sd, false, () => widths[k] / 2, () => -widths[k] / 2, 0.15), PAINT));
+  }
 
   // 縁石：パイプラインが走行ラインから求めた区間（コーナーの頂点のイン側と、入口・出口のアウト側）だけに置く。
   // 1mごとに濃淡を交互にした、幅1.5mの帯（白線のすぐ外）
@@ -111,18 +155,36 @@ export function createTrack({ scene: data }) {
       }
     }
   }
-  const kerb = new THREE.InstancedMesh(new THREE.BoxGeometry(KERB_W, 0.12, 1), new THREE.MeshStandardMaterial({ roughness: 0.6 }), Math.max(1, stripes.length));
-  kerb.count = stripes.length;
+  // models.json の replacesKerbs（多角形）の内側の縁石は、別の塊（proxies の "kerbs-<モデルID>"）にして、
+  // モデルが縁石を持つときに隠せるようにする
+  const areaOf = modelAreas(all, "replacesKerbs", "kerbs");
+  const byArea = new Map([[null, []]]);
+  for (const st of stripes) {
+    const id = areaOf(st.x, st.z);
+    (byArea.get(id) ?? byArea.set(id, []).get(id)).push(st);
+  }
+  const kerbMat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
   const km = new THREE.Matrix4(), kq = new THREE.Quaternion(), ks = new THREE.Vector3(), kp = new THREE.Vector3();
   const light = new THREE.Color(0xfafaf8), dark = new THREE.Color(0x8d9396);
-  stripes.forEach((st, k) => {
-    kq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), st.heading);
-    km.compose(kp.set(st.x, st.y + 0.1, st.z), kq, ks.set(1, 1, st.len * 1.02));
-    kerb.setMatrixAt(k, km);
-    kerb.setColorAt(k, st.light ? light : dark);
-  });
-  kerb.receiveShadow = true;
-  group.add(kerb);
+  const proxies = new Map();
+  for (const [id, list] of byArea) {
+    if (!list.length) continue;
+    const kerb = new THREE.InstancedMesh(new THREE.BoxGeometry(KERB_W, 0.12, 1), kerbMat, list.length);
+    list.forEach((st, k) => {
+      kq.setFromAxisAngle(new THREE.Vector3(0, 1, 0), st.heading);
+      km.compose(kp.set(st.x, st.y + 0.1, st.z), kq, ks.set(1, 1, st.len * 1.02));
+      kerb.setMatrixAt(k, km);
+      kerb.setColorAt(k, st.light ? light : dark);
+    });
+    kerb.receiveShadow = true;
+    if (id) {
+      const g = new THREE.Group();
+      g.name = id;
+      g.add(kerb);
+      proxies.set(id, g);
+      group.add(g);
+    } else group.add(kerb);
+  }
 
   // 壁：橋の区間は厚み1.2m、それ以外は地面まで
   const depths = bridge.map((b) => (b > 3 ? 1.2 : 1.0 + b));
@@ -147,21 +209,132 @@ export function createTrack({ scene: data }) {
   });
 
   // ピットレーン
-  if (data.pit) {
-    const pp = data.pit.points;
-    const ps = sideVectors(pp, false);
-    const half = data.pit.width / 2;
-    const pit = new THREE.Mesh(ribbon(pp, ps, false, () => half, () => -half, 0.08), ASPHALT);
-    pit.receiveShadow = true;
-    group.add(pit);
-    // ピットレーンの両端の白線
-    for (const sign of [1, -1]) {
-      const edge = () => sign * (half - 0.25);
-      group.add(new THREE.Mesh(ribbon(pp, ps, false, edge, () => edge() - sign * 0.2, 0.12), PAINT));
-    }
+  if (data.pit) group.add(pitLane(data.pit, points, sides, widths));
+
+  return { group, path, proxies };
+}
+
+const HATCH = [new THREE.MeshStandardMaterial({ color: 0xf2c300, roughness: 0.8 }), new THREE.MeshStandardMaterial({ color: 0x1c1f22, roughness: 0.8 })];
+
+// ピットレーン：路面・両端の白線・出口の合流の破線・ピットウォールの先の黄と黒の縞
+function pitLane(pit, points, sides, widths) {
+  const group = new THREE.Group();
+  const pp = pit.points;
+  const ps = sideVectors(pp, false);
+  // 幅は点ごと（出口は狭い）。古いデータ（widths が無い）は全部 width
+  const halfOf = (j) => (pit.widths?.[j] ?? pit.width) / 2;
+  const road = new THREE.Mesh(ribbon(pp, ps, false, halfOf, (j) => -halfOf(j), 0.08), ASPHALT);
+  road.receiveShadow = true;
+  group.add(road);
+
+  // 両端の白線。コース側の線（入口・出口でコースとの境になる）は全部、反対側の線はコースの外だけ
+  // 一番近いコースの点の幅の半分（近くのマスから探し、無ければ全部から）
+  const trackGrid = pointGrid(points, 20);
+  const trackHalf = (x, z) => {
+    let bi = -1, bd = Infinity;
+    const closer = (i) => {
+      const d = (points[i][0] - x) ** 2 + (points[i][2] - z) ** 2;
+      if (d < bd || (d === bd && i < bi)) { bd = d; bi = i; }
+    };
+    trackGrid.near(x, z, 40, closer);
+    if (bd > 40 * 40) for (let i = 0; i < points.length; i++) closer(i);
+    return widths[bi] / 2;
+  };
+  const trackDist = lineDistance(points, true);
+  const lineAt = (j, sign) => {
+    const lat = sign * (halfOf(j) - 0.35);
+    return [pp[j][0] + ps[j][0] * lat, pp[j][2] + ps[j][1] * lat];
+  };
+  const dist = pp.map((_, j) => ({ 1: trackDist(...lineAt(j, 1)), [-1]: trackDist(...lineAt(j, -1)) }));
+  const inner = dist.map((d) => (d[1] < d[-1] ? 1 : -1));
+  const halfAt = pp.map((p) => trackHalf(p[0], p[2]));
+  for (const sign of [1, -1]) {
+    const edge = (j) => sign * (halfOf(j) - 0.25);
+    const draw = pp.map((_, j) => inner[j] === sign || dist[j][sign] > halfAt[j] - 0.3);
+    group.add(ribbonRuns(pp, ps, runsOf(draw, false), edge, (j) => edge(j) - sign * 0.2, 0.12, PAINT));
   }
 
-  return { group, path: createPath(points) };
+  // 出口の合流の破線：コースに接する所（後ろ半分）で、コース側の線の 0.7m 内側に 3m おき
+  const dashes = [];
+  let walked = 0;
+  for (let j = Math.floor(pp.length / 2); j < pp.length - 1; j++) {
+    const a = pp[j], b = pp[j + 1];
+    const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const touching = dist[j][inner[j]] < halfAt[j] + 2;
+    for (let t = 0; t < L; t += 1) {
+      const on = Math.floor((walked + t) / 3) % 2 === 0;
+      if (!touching || !on) continue;
+      const f0 = t / L, f1 = Math.min(1, (t + 1) / L);
+      const sgn = inner[j];
+      const lat0 = sgn * (halfOf(j) - 1.05), lat1 = lat0 - sgn * 0.15;
+      const P = (f, lat) => [a[0] + (b[0] - a[0]) * f + ps[j][0] * lat, a[1] + (b[1] - a[1]) * f + 0.12, a[2] + (b[2] - a[2]) * f + ps[j][1] * lat];
+      dashes.push(...P(f0, lat0), ...P(f0, lat1), ...P(f1, lat1), ...P(f0, lat0), ...P(f1, lat1), ...P(f1, lat0));
+    }
+    walked += L;
+  }
+  if (dashes.length) group.add(new THREE.Mesh(flat(dashes), PAINT));
+
+  // 黄と黒の縞：ピットウォールが終わって、ピットレーンとコースのすき間が無くなるまで（1.25m 未満のすき間）。1m ごとに色を変える
+  const stripes = [[], []];
+  const n = points.length;
+  const pitGrid = pointGrid(pp, 20);   // 前後4m・横40m より遠いピットの点は関係ない
+  const gapAt = (i) => {
+    const [px, , pz] = points[i];
+    const fx = points[(i + 1) % n][0] - points[(i - 1 + n) % n][0], fz = points[(i + 1) % n][2] - points[(i - 1 + n) % n][2];
+    const fl = Math.hypot(fx, fz);
+    let lat = Infinity, at = -1;
+    pitGrid.near(px, pz, 41, (k) => {
+      const q = pp[k];
+      const rx = q[0] - px, rz = q[2] - pz;
+      if (Math.abs((rx * fx + rz * fz) / fl) > 4) return;
+      const l = rx * sides[i][0] + rz * sides[i][1];
+      if (Math.abs(l) < Math.abs(lat) || (Math.abs(l) === Math.abs(lat) && k < at)) { lat = l; at = k; }
+    });
+    if (!Number.isFinite(lat) || Math.abs(lat) > 40) return null;
+    return { sign: Math.sign(lat), gap: Math.abs(lat) - widths[i] / 2 - halfOf(at), lat };
+  };
+  const gaps = points.map((_, i) => gapAt(i));
+  for (let i = 0; i < n; i++) {
+    const g0 = gaps[i], g1 = gaps[(i + 1) % n];
+    if (!g0 || !g1 || g0.sign !== g1.sign) continue;
+    if (!((g0.gap > 0 && g0.gap < 1.25) || (g1.gap > 0 && g1.gap < 1.25))) continue;
+    if (g0.gap >= 1.25 && g1.gap >= 1.25) continue;
+    const a = points[i], b = points[(i + 1) % n];
+    const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const steps = Math.max(1, Math.round(L));
+    for (let k = 0; k < steps; k++) {
+      const f0 = k / steps, f1 = (k + 1) / steps;
+      const g = (f) => g0.gap + (g1.gap - g0.gap) * f;
+      if (g(f0) <= 0 && g(f1) <= 0) continue;
+      if (g(f0) >= 1.25 && g(f1) >= 1.25) continue;
+      const sg = g0.sign;
+      const P = (f, lat) => {
+        const sx = sides[i][0] + (sides[(i + 1) % n][0] - sides[i][0]) * f, sz = sides[i][1] + (sides[(i + 1) % n][1] - sides[i][1]) * f;
+        const w = widths[i] + (widths[(i + 1) % n] - widths[i]) * f;
+        const l = sg * (w / 2 + lat);
+        return [a[0] + (b[0] - a[0]) * f + sx * l, a[1] + (b[1] - a[1]) * f + 0.13, a[2] + (b[2] - a[2]) * f + sz * l];
+      };
+      const w0 = Math.max(0, g(f0)), w1 = Math.max(0, g(f1));
+      stripes[(i * steps + k) % 2].push(...P(f0, 0), ...P(f1, 0), ...P(f1, w1), ...P(f0, 0), ...P(f1, w1), ...P(f0, w0));
+    }
+  }
+  stripes.forEach((pos, k) => { if (pos.length) group.add(new THREE.Mesh(flat(pos), HATCH[k])); });
+  return group;
+}
+
+// 三角形の配列から、上向きの平らな形を作る（上から見て表になるよう、三角形の向きをそろえる）
+function flat(pos) {
+  for (let i = 0; i < pos.length; i += 9) {
+    const ux = pos[i + 3] - pos[i], uz = pos[i + 5] - pos[i + 2];
+    const vx = pos[i + 6] - pos[i], vz = pos[i + 8] - pos[i + 2];
+    if (uz * vx - ux * vz < 0) for (let k = 0; k < 3; k++) [pos[i + 3 + k], pos[i + 6 + k]] = [pos[i + 6 + k], pos[i + 3 + k]];
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  const nrm = new Float32Array(pos.length);
+  for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
+  g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+  return g;
 }
 
 // （予備）縁石の区間がデータに無いとき：曲がっている区間（半径250m未満）の両側

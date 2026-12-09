@@ -29,6 +29,10 @@ HEIGHT_BY_NAME = {       # 名前のわかる建物の高さ(m)
 HEIGHT_BY_TYPE = {"industrial": 8.0, "warehouse": 8.0, "retail": 6.0}
 TOWER_HEIGHT = 22.0      # リーダータワー（順位表示塔）
 FACADE_NEAR = 25.0       # ピットレーンからこの距離以内で、ピットレーンと平行な壁面をガレージの面とする
+# 作らない建物（OSM の way の番号 → 理由）。写真で見ると無い物
+SKIP_BUILDINGS = {
+    "469261666": "B 席の前（金網とスタンドのあいだ）の小さな箱。B 席の写真には無い",
+}
 
 
 def polygon_area(p):
@@ -136,7 +140,7 @@ def build(osm, line, pit, photo=None):
             continue
 
         if "building" in t and closed and len(pts) >= 3:
-            if name in stand_names:
+            if name in stand_names or str(wid) in SKIP_BUILDINGS:
                 continue
             c = pts.mean(0)
             if any(inside(sp, c[0], c[1]) for sp in stand_polys):

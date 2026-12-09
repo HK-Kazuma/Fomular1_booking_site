@@ -83,15 +83,15 @@ def main():
     kerb_runs, alpha = racing.kerbs(line, widths, bridge)
     print("kerbs", len(kerb_runs), "total m", sum(r[2] for r in kerb_runs) * 4)
 
-    pit = features.pit_lane(osm)
     pit_w = features.pit_width(osm)
+    pit, pit_ws = features.pit_lane(osm, line, pit_w)     # 出口は航空写真の形（features.PIT_EXIT）。幅は点ごと
     pit_y = pit_heights(pit, pit_w, line, ty, terr) if pit is not None else None
 
     xs, zs, H = terr.grid()
     print("terrain grid", H.shape, "height range", round(H.min(), 1), round(H.max(), 1))
     roads = [(line, ty, widths, bridge < 1.0)]
     if pit is not None:
-        roads.append((pit, pit_y, np.full(len(pit), pit_w), np.ones(len(pit), bool)))
+        roads.append((pit, pit_y, pit_ws, np.ones(len(pit), bool)))
     Hc = T.carve_roads(xs, zs, H, roads)
 
     stand_list = seats.build_stands(features.stands(osm), line, terr)
@@ -121,7 +121,9 @@ def main():
                   "racingLine": [round(float(a), 2) for a in alpha]},
         "pit": None if pit is None else {
             "points": [[round(float(p[0]), 2), round(float(y), 2), round(float(p[1]), 2)] for p, y in zip(pit, pit_y)],
-            "width": pit_w},
+            # width：一番広い所の幅（金網・木の位置決めの目安）。widths：点ごとの幅（出口は狭い。track.js が路面を描く）
+            "width": pit_w,
+            "widths": [round(float(w), 2) for w in pit_ws]},
         "seatSpec": {"seatPitch": C.SEAT_PITCH, "rowDepth": C.ROW_DEPTH, "rowRise": C.ROW_RISE,
                      "eyeHeight": C.EYE_HEIGHT, "blockSeats": C.BLOCK_SEATS},
         "attribution": ["© OpenStreetMap contributors (ODbL)", "国土地理院 標高タイル", ortho.ATTRIBUTION,

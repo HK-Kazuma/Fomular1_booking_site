@@ -1,6 +1,7 @@
 // サーキットの周り：木（広葉樹・針葉樹・低木）、道路、観覧車（サーキットホイール）、タンク・煙突
 // 木は数が多い（1万6千本ほど）ので、種類と場所のかたまりごとに InstancedMesh でまとめて描く
 import * as THREE from "three";
+import { modelAreas } from "./areas.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const WHITE = new THREE.MeshStandardMaterial({ color: 0xf3f4f1, roughness: 0.6, metalness: 0.1 });
@@ -82,35 +83,60 @@ function trees(list, ground, group) {
 }
 
 // 道路：折れ線を地面に沿った帯にする（地面より少し上に浮かせ、重なりのちらつきを防ぐ）
-function roads(list, ground, group) {
-  const pos = [], idx = [];
-  for (const r of list) {
-    const pts = r.points, n = pts.length, half = r.width / 2;
-    const base = pos.length / 3;
+// 道路（OSM）。models.json の replacesFence の内側の部分は別の塊（proxies の "roads-<モデルID>"）にする
+// （モデルが自分の道や舗装を持つとき、重ならないように隠す）
+function roads(list, ground, group, areaOf, proxies) {
+  const targets = new Map();
+  const target = (id) => targets.get(id) ?? targets.set(id, { pos: [], idx: [] }).get(id);
+  const addRun = (pts, half, T) => {
+    const n = pts.length, base = T.pos.length / 3;
     for (let i = 0; i < n; i++) {
       const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, n - 1)];
       const tx = b[0] - a[0], tz = b[1] - a[1], L = Math.hypot(tx, tz) || 1;
       const sx = (tz / L) * half, sz = (-tx / L) * half;
       for (const sign of [1, -1]) {
         const x = pts[i][0] + sx * sign, z = pts[i][1] + sz * sign;
-        pos.push(x, ground(x, z) + 0.2, z);
+        T.pos.push(x, ground(x, z) + 0.2, z);
       }
     }
     for (let i = 0; i < n - 1; i++) {
       const a = base + i * 2, b = base + (i + 1) * 2;
-      idx.push(a, a + 1, b, a + 1, b + 1, b);
+      T.idx.push(a, a + 1, b, a + 1, b + 1, b);
     }
+  };
+  for (const r of list) {
+    // 点ごとに範囲を見て、ひと続きの部分に分ける（境目の区間は両方に入れて、すき間を作らない）
+    let run = [], runId = null;
+    for (const p of r.points) {
+      const id = areaOf(p[0], p[1]);
+      if (run.length && id !== runId) {
+        const last = run[run.length - 1];
+        if (run.length >= 2) addRun(run, r.width / 2, target(runId));
+        run = [last];
+      }
+      runId = id;
+      run.push(p);
+    }
+    if (run.length >= 2) addRun(run, r.width / 2, target(runId));
   }
-  if (!pos.length) return;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  const nrm = new Float32Array(pos.length);
-  for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;   // 上向き
-  g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-  const mesh = new THREE.Mesh(g, ROAD);
-  mesh.receiveShadow = true;
-  group.add(mesh);
+  for (const [id, T] of targets) {
+    if (!T.pos.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(T.pos, 3));
+    g.setIndex(T.idx);
+    const nrm = new Float32Array(T.pos.length);
+    for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;   // 上向き
+    g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    const mesh = new THREE.Mesh(g, ROAD);
+    mesh.receiveShadow = true;
+    if (id) {
+      const holder = new THREE.Group();
+      holder.name = id;
+      holder.add(mesh);
+      proxies.set(id, holder);
+      group.add(holder);
+    } else group.add(mesh);
+  }
 }
 
 // 2点を結ぶ丸い棒
@@ -222,9 +248,10 @@ export function createSurroundings(data) {
   const group = new THREE.Group();
   const s = data.surroundings;
   const updates = [];
+  const proxies = new Map();
   if (s) {
     const ground = data.groundHeight;
-    roads(s.roads ?? [], ground, group);
+    roads(s.roads ?? [], ground, group, modelAreas(data, "replacesFence", "roads"), proxies);
     trees(s.trees ?? [], ground, group);
     tanks(s.tanks ?? [], ground, group);
     if (s.wheel) {
@@ -233,5 +260,5 @@ export function createSurroundings(data) {
       updates.push(wheel.update);
     }
   }
-  return { group, update: (dt) => updates.forEach((f) => f(dt)) };
+  return { group, proxies, update: (dt) => updates.forEach((f) => f(dt)) };
 }

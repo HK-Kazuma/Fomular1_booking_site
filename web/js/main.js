@@ -10,11 +10,13 @@ import { createCars } from "./scene/cars.js";
 import { createStructures } from "./scene/structures.js";
 import { createSurroundings } from "./scene/surroundings.js";
 import { createOrthoOverlay } from "./scene/ortho.js";
+import { createModels } from "./scene/models.js";
+import { createStats } from "./ui/stats.js";
 import { createRig } from "./camera/rig.js";
 import { createLabels } from "./ui/labels.js";
 import { mapPanel, areaPanel, standPanel, rowPanel, yen } from "./ui/panel.js";
 import { openModal, closeModal, cartHtml, doneHtml } from "./ui/modal.js";
-import { setSeatSpec, seatPosition, eyePosition, sectionSize, seatLabel } from "./booking/seatGeometry.js";
+import { setSeatSpec, getSeatSpec, seatPosition, eyePosition, sectionSize, seatLabel } from "./booking/seatGeometry.js";
 import { isSold, availableInSection } from "./booking/availability.js";
 import * as store from "./booking/store.js";
 
@@ -30,7 +32,8 @@ setSeatSpec(data.scene.seatSpec);
 
 // ── 3Dシーンを組み立てる ──
 const world = createWorld(canvas);
-world.scene.add(createTerrain(data));
+const terrain = createTerrain(data);
+world.scene.add(terrain);
 const track = createTrack(data);
 world.scene.add(track.group);
 const stands = createStands(data);
@@ -43,8 +46,21 @@ world.scene.add(surroundings.group);
 world.onFrame((dt) => surroundings.update(dt));
 const photo = createOrthoOverlay(data, world);
 world.scene.add(photo.group);
+// モデルに差し替える縁石（replacesKerbs）と道路（replacesFence の内側）も、建物・金網と同じように出し入れする
+for (const [id, g] of [...track.proxies, ...surroundings.proxies]) structures.proxies.set(id, g);
+const models = createModels(data, world, structures);
+world.scene.add(models.group);
 createCars(world, track.path);
 const rig = createRig(world, canvas);
+// 部品の名前（描画の負荷の計測で、部品ごとに数えるため）。名前の無い物（車・席など）は「その他」
+terrain.name = "地形";
+track.group.name = "コース";
+stands.group.name = "スタンド";
+structures.group.name = "建物・設置物";
+surroundings.group.name = "周辺";
+photo.group.name = "航空写真";
+models.group.name = "モデル";
+const stats = createStats(world);
 
 // 影とAOを「いま見ている場所・距離」に合わせる
 const fwd = new THREE.Vector3();
@@ -166,11 +182,11 @@ function paintScene() {
   if (!stand) return;
   seats.paint((sec, r, s) => {
     if (store.inCart(sec.id, r, s)) return "mine";
+    // 席からの眺めでは空席・売り切れの区別はせず、景色として（実際の座席の色で）見せる。ほかのエリアも同じ
+    if (st.step === "seat") return sec.id === section.id && s === st.seat && r === st.row ? "selected" : "real";
     if (sec.id !== section.id) return "dim";
     const sold = isSold(sec, r, s);
     if (st.step === "stand") return r === hover.row && !sold ? "hover" : null;
-    // 席からの眺めでは空席・売り切れの区別はせず、景色として見せる
-    if (st.step === "seat") return s === st.seat && r === st.row ? "selected" : "free";
     if (r !== st.row) return "dim";
     if (sold) return null;
     return s === hover.seat ? "hover" : "pick";
@@ -206,6 +222,7 @@ store.subscribe((st, prev) => {
   if (st.step !== prev.step) renderSteps(st.step);
   // 上から席を選ぶあいだは、選んだスタンドの屋根を外す（席に座ったら戻す）
   structures.hideRoof(["area", "stand", "row"].includes(st.step) ? st.standId : null);
+  models.hideRoof(["area", "stand", "row"].includes(st.step) ? st.standId : null);
   world.invalidate();   // 屋根の有無などで影・陰が変わるので描き直す
   if (st.cart !== prev.cart) renderCartCount();
   renderPanel();
@@ -214,14 +231,15 @@ store.subscribe((st, prev) => {
 });
 
 // ── 手順の移動 ──
-// いまカメラが寄っているエリア（同じエリアの中で列・席を選ぶあいだはカメラを動かさない）
-let viewedSectionId = null;
+// いまカメラが寄っている場所（エリア全体なら row: null）。同じ場所をもう一度選んだときはカメラを動かさない
+let viewed = null;
 
 function goHero() {
   closeModal();
-  viewedSectionId = null;
+  viewed = null;
   store.update({ step: "hero", standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
+  stands.hideSeatRows(null);
   labels.showSections(null);
   rig.flyToOrbit({ target: CENTER, radius: TOP_RADIUS, polar: 0.0001, azimuth: 0.35, duration: 1.0 })
     .then(() => rig.setDrift(CENTER, TOP_RADIUS));
@@ -229,10 +247,11 @@ function goHero() {
 
 function goMap({ fromHero = false } = {}) {
   closeModal();
-  viewedSectionId = null;
+  viewed = null;
   hover.sectionId = null;
   store.update({ step: "map", standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
+  stands.hideSeatRows(null);
   labels.showSections(null);
   // 地図もトップと同じ真上からの視点。トップからはカメラを動かさず（右パネルが出る分だけ中心がすっとずれる）、
   // スタンドから戻るときはドローンで真上の高さへ戻る
@@ -252,10 +271,11 @@ function goMap({ fromHero = false } = {}) {
 function pickStand(standId) {
   const stand = standById.get(standId);
   if (!stand) return;
-  viewedSectionId = null;
+  viewed = null;
   hover.standId = null; hover.sectionId = null; hover.row = null; hover.seat = null;
   labels.setHover(null);
   seats.show(stand);
+  stands.hideSeatRows(stand.id);
   labels.showSections(stand);
   store.update({ step: "area", standId: stand.id, sectionId: null, row: null, seat: null });
   const f = standFrame(stand);
@@ -281,14 +301,38 @@ function pickArea(sectionId) {
   return true;
 }
 
+// エリア全体を収める距離
+function areaRadius(section) {
+  const { width, depth } = sectionSize(section);
+  return THREE.MathUtils.clamp(Math.max(width, depth * 1.3) * 1.5, 40, 120) * (MOBILE() ? 1.35 : 1);
+}
+
+// 列を収める視点：列の中心を、エリアと同じコース側の斜め上から、列の幅が画面に入る距離で見る
+function rowFrame(section, row) {
+  const n = section.rowSeats[row];
+  const first = seatPosition(section, row, 0);
+  const last = seatPosition(section, row, Math.max(0, n - 1));
+  const target = new THREE.Vector3(
+    (first.x + last.x) / 2,
+    (first.y + last.y) / 2,
+    (first.z + last.z) / 2,
+  );
+  const width = n * getSeatSpec().seatPitch;
+  // 右のパネルで画面の一部が隠れる分も見込んで、幅の1.3倍の距離。エリア全体より寄った位置に収める
+  const radius = Math.min(
+    THREE.MathUtils.clamp(width * 1.3, 12, 90) * (MOBILE() ? 1.6 : 1),
+    areaRadius(section) * 0.75,
+  );
+  return { target, radius, polar: 0.9, azimuth: trackSideAzimuth(section) };
+}
+
 // エリアを斜め上（コース側）から見る視点。すでに寄っていれば動かさない
 function showArea(section) {
-  if (viewedSectionId === section.id) return;
-  viewedSectionId = section.id;
-  const { width, depth } = sectionSize(section);
+  if (viewed?.sectionId === section.id && viewed.row == null) return;
+  viewed = { sectionId: section.id, row: null };
   rig.flyToOrbit({
     target: sectionCenter(section),
-    radius: THREE.MathUtils.clamp(Math.max(width, depth * 1.3) * 1.5, 40, 120) * (MOBILE() ? 1.35 : 1),
+    radius: areaRadius(section),
     polar: 0.8,
     azimuth: trackSideAzimuth(section),
     drone: true,
@@ -296,12 +340,24 @@ function showArea(section) {
   });
 }
 
-// 列を選ぶ（カメラはエリアを見たまま。席を選んだら席へ移動する）
+// 選んだ列にズームインする。すでにその列に寄っていれば動かさない
+function showRow(section, row) {
+  if (viewed?.sectionId === section.id && viewed.row === row) return;
+  viewed = { sectionId: section.id, row };
+  const f = rowFrame(section, row);
+  rig.flyToOrbit({
+    ...f,
+    drone: true,
+    limits: { maxPolar: 1.5, minDistance: 4, maxDistance: 900 },
+  });
+}
+
+// 列を選ぶ → その列にズームインして席を選ぶ（席を選んだら席へ移動する）
 function pickRow(row) {
   const { section } = current();
   hover.row = null; hover.seat = null;
   store.update({ step: "row", row, seat: null });
-  showArea(section);
+  showRow(section, row);
 }
 
 function pickSeat(seat) {
@@ -310,7 +366,7 @@ function pickSeat(seat) {
   if (isSold(section, st.row, seat)) return;
   hover.seat = null;
   tooltip.hidden = true;
-  viewedSectionId = null;
+  viewed = null;
   store.update({ step: "seat", seat });
   const e = eyePosition(section, st.row, seat);
   const eye = new THREE.Vector3(e.x, e.y, e.z);
@@ -499,7 +555,13 @@ document.addEventListener("pointerover", (e) => {
 rig.setDrift(CENTER, TOP_RADIUS);
 renderSteps("hero");
 paintScene();
-requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
+// シェーダーを裏で組み立ててから最初のコマを描き、それが出てから「組み立てています」を消す
+world.prepare().then(() => {
+  const off = world.onRendered(() => {
+    off();
+    requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
+  });
+});
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, photo, pickStand, pickArea, pickRow, pickSeat, goMap };
+window.gridview = { store, rig, data, world, photo, models, stats, pickStand, pickArea, pickRow, pickSeat, goMap };

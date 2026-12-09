@@ -1,12 +1,16 @@
 // サーキット特有の建物・設置物
 //   OSM から（structures.json）… 建物（ピットビル・VIP・チームオフィスなど）、壁、タイヤバリア、リーダータワー
-//   コースの線から作るもの     … ピットウォール、観客席の前の金網（キャッチフェンス）、スタートの門、
-//                                 グリッドの枠、ブレーキング目安の看板、屋根つきスタンドの屋根
+//   コースの線から作るもの     … ピットウォール（看板・チームのブース）、観客席の前の金網（キャッチフェンス）、
+//                                 横断幕の橋とスタートの灯火、グリッドの枠、ピット出口の信号（位置は layout.js）、
+//                                 ブレーキング目安の看板、屋根つきスタンドの屋根
 // 色は模型らしく白と灰色だけ（金網・ガラス・タイヤだけ少し濃く）。
 // ただし OSM の建物の屋根だけは、航空写真から取った色（structures.json の roofColor）で塗る
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getSeatSpec } from "../booking/seatGeometry.js";
+import { START_LINE, START_GANTRY, GRID_SLOTS, PIT_BOOTHS, BANNER, WALL_BOARDS } from "./layout.js";
+import { modelAreas } from "./areas.js";
+import { pointGrid } from "./spatial.js";
 
 const MAT = {
   building: new THREE.MeshStandardMaterial({ color: 0xf1f2ee, roughness: 0.85 }),
@@ -17,6 +21,7 @@ const MAT = {
   glass: new THREE.MeshStandardMaterial({ color: 0x84919a, roughness: 0.2, metalness: 0.35 }),
   steel: new THREE.MeshStandardMaterial({ color: 0x9da3a6, roughness: 0.5, metalness: 0.4 }),
   paint: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+  yellow: new THREE.MeshStandardMaterial({ color: 0xf2c300, roughness: 0.8 }),
   // 屋根の色つきの建物：色は頂点ごと（屋根の面＝写真の色、壁＝building と同じ白）
   tinted: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85 }),
 };
@@ -42,6 +47,78 @@ function chainLink() {
 const FENCE_MESH = new THREE.MeshStandardMaterial({
   map: chainLink(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.3,
 });
+
+// 鉄骨の格子（X の筋交い）。透かして、塔の4面に貼る
+function latticeTexture() {
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const g = c.getContext("2d");
+  g.strokeStyle = "#16191b";
+  g.lineWidth = 7;
+  g.strokeRect(3.5, 3.5, 57, 57);
+  g.lineWidth = 4;
+  g.beginPath(); g.moveTo(4, 4); g.lineTo(60, 60); g.moveTo(60, 4); g.lineTo(4, 60); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 7);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const LATTICE = new THREE.MeshStandardMaterial({ map: latticeTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 });
+const LAMP_OFF = new THREE.MeshStandardMaterial({ color: 0x2b2f32, emissive: 0x3a0b0b, roughness: 0.4 });
+const LAMP_GREEN = new THREE.MeshStandardMaterial({ color: 0x1b3a20, emissive: 0x22ff55, emissiveIntensity: 1.2, roughness: 0.4 });
+
+// 文字の板の絵（地の色・文字）を canvas に描く
+function signCanvas(w, h, items) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  for (const it of items) {
+    g.fillStyle = it.bg; g.fillRect(it.x, 0, it.w, h);
+    g.fillStyle = it.fg;
+    g.font = `900 ${Math.round(h * 0.62)}px "Arial Black", Arial, sans-serif`;
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(it.text, it.x + it.w / 2, h * 0.54, it.w * 0.86);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+// 橋の横断幕（緑の地に名前、右の 1/4 は青）。aspect = 横 ÷ 縦（m）
+function bannerMaterial(aspect) {
+  const h = 128, w = Math.min(4096, Math.round(h * aspect));
+  const split = Math.round(w * 0.74);
+  const t = signCanvas(w, h, [{ ...BANNER.main, x: 0, w: split }, { ...BANNER.side, x: split, w: w - split }]);
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
+}
+
+// ピットウォールの看板（緑・青を交互に。2枚で 12.8m、くり返して貼る）
+const BOARD_LEN = 6.4;
+function wallBoardMaterial() {
+  const t = signCanvas(1024, 64, WALL_BOARDS.map((b, k) => ({ ...b, x: k * 512, w: 512 })));
+  t.wrapS = THREE.RepeatWrapping;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.75, side: THREE.DoubleSide });
+}
+
+// 塔の時計（架空。ブランド名なし）
+function clockMaterial() {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 152;
+  const g = c.getContext("2d");
+  g.fillStyle = "#0d1418"; g.fillRect(0, 0, 256, 152);
+  g.fillStyle = "#ffffff";
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.font = "bold 84px Arial, sans-serif";
+  g.fillText("14:10", 128, 66);
+  g.font = "bold 22px Arial, sans-serif";
+  g.fillStyle = "#9fb3bd";
+  g.fillText("LOCAL TIME", 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.35 });
+}
 
 // 数字の看板（ブレーキングの目安 3・2・1）
 function numberMaterial(text) {
@@ -160,32 +237,46 @@ function tint(geo, roof, wall = WALL_COLOR) {
 }
 
 // ── OSM の建物 ──
-function buildings(struct, ground, parts) {
+// Blender のモデルに差し替える建物（models.json の replaces）は、まとめずに1棟ずつの塊にしておく。
+// モデルを読み込むまでの代わり、遠くから見るときの軽い形として使い、models.js が出し入れする
+function buildings(struct, ground, parts, replaced, proxies) {
   for (const b of struct.buildings) {
-    const ring = b.footprint;
-    const gs = ring.map(([x, z]) => ground(x, z));
-    const minG = Math.min(...gs), maxG = Math.max(...gs);
-    const top = Math.max(minG + b.height, maxG + Math.min(b.height, 2.5));
-    const roofColor = b.roofColor ? new THREE.Color(b.roofColor) : null;   // 16進の色は sRGB → 描画用の色に直る
-    try {
-      if (b.kind === "canopy") {
-        // 屋根だけの建物（駐輪場・売店の屋根など）：屋根板と柱
-        const slabGeo = extrude(ring, top - 0.4, top);
-        if (roofColor) parts.add("tinted", tint(slabGeo, roofColor, roofColor));
-        else parts.add("roof", slabGeo);
-        for (const [x, z] of ring.length <= 8 ? ring : ring.filter((_, i) => i % 2 === 0)) {
-          const g = ground(x, z);
-          parts.add("steel", box(0.3, top - g, 0.3, x, (top + g) / 2, z));
-        }
-        continue;
-      }
-      const body = extrude(ring, minG - 1, top);
-      if (roofColor) parts.add("tinted", tint(body, roofColor));
-      else parts.add("building", body);
-      if (b.kind === "pit") pitFacade(b, top, ground, parts);
-    } catch {
-      // 形が壊れている（自己交差など）ものは飛ばす
+    const own = replaced.has(String(b.id));
+    const target = own ? collector() : parts;
+    buildingParts(b, ground, target);
+    if (own) {
+      const g = new THREE.Group();
+      g.name = `proxy-${b.id}`;
+      target.build(g);
+      proxies.set(String(b.id), g);
     }
+  }
+}
+
+function buildingParts(b, ground, parts) {
+  const ring = b.footprint;
+  const gs = ring.map(([x, z]) => ground(x, z));
+  const minG = Math.min(...gs), maxG = Math.max(...gs);
+  const top = Math.max(minG + b.height, maxG + Math.min(b.height, 2.5));
+  const roofColor = b.roofColor ? new THREE.Color(b.roofColor) : null;   // 16進の色は sRGB → 描画用の色に直る
+  try {
+    if (b.kind === "canopy") {
+      // 屋根だけの建物（駐輪場・売店の屋根など）：屋根板と柱
+      const slabGeo = extrude(ring, top - 0.4, top);
+      if (roofColor) parts.add("tinted", tint(slabGeo, roofColor, roofColor));
+      else parts.add("roof", slabGeo);
+      for (const [x, z] of ring.length <= 8 ? ring : ring.filter((_, i) => i % 2 === 0)) {
+        const g = ground(x, z);
+        parts.add("steel", box(0.3, top - g, 0.3, x, (top + g) / 2, z));
+      }
+      return;
+    }
+    const body = extrude(ring, minG - 1, top);
+    if (roofColor) parts.add("tinted", tint(body, roofColor));
+    else parts.add("building", body);
+    if (b.kind === "pit") pitFacade(b, top, ground, parts);
+  } catch {
+    // 形が壊れている（自己交差など）ものは飛ばす
   }
 }
 
@@ -215,28 +306,107 @@ function pitFacade(b, top, ground, parts) {
 }
 
 // ── 壁・タイヤバリア（OSM） ──
-function barriers(struct, ground, parts) {
+// models.json の replacesFence の内側にある物は、そのモデルの金網と同じ塊に入れる（モデルが壁も持つとき、一緒に隠れる）。
+// 戻り値：範囲のID → [{ key, geo }]
+function barriers(struct, ground, parts, areaOf) {
+  const inArea = new Map();
+  const put = (key, ring, geo) => {
+    const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cz = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+    const id = areaOf(cx, cz);
+    if (id) (inArea.get(id) ?? inArea.set(id, []).get(id)).push({ key, geo });
+    else parts.add(key, geo);
+  };
   for (const w of struct.walls) {
     const ring = w.closed ? w.points : thicken(w.points, 0.3);
-    try { parts.add("concrete", drape(ring, 1.1, ground)); } catch { /* 壊れた形は飛ばす */ }
+    try { put("concrete", ring, drape(ring, 1.1, ground)); } catch { /* 壊れた形は飛ばす */ }
   }
   for (const w of struct.tyres) {
     const ring = w.closed ? w.points : thicken(w.points, 1.2);
-    try { parts.add("tyre", drape(ring, 1.0, ground)); } catch { /* 壊れた形は飛ばす */ }
+    try { put("tyre", ring, drape(ring, 1.0, ground)); } catch { /* 壊れた形は飛ばす */ }
   }
+  return inArea;
 }
 
-// ── リーダータワー（順位を表示する塔） ──
-function towers(struct, ground, path, parts) {
+// ── リーダータワー（順位を表示する塔。ピット出口の「モニター」） ──
+// 黒い格子の脚の上に、縦長の順位表（両面）と、上の箱（架空のロゴ）。
+// ピットウォールの近くにあれば、ピットウォールの上に立てる
+const TOWER_CODES = ["KAI", "ROS", "VAN", "MIR", "TAK", "LEV", "ORI", "SAN", "BEL", "DUR",
+  "HAN", "JOR", "NAK", "PEL", "QUI", "RIV", "SOL", "TOM", "UMA", "YEN"];   // 架空の3文字
+
+function canvasMaterial(w, h, draw, glow = 0.6) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: glow, roughness: 0.5 });
+}
+
+function towerMaterials() {
+  const board = canvasMaterial(128, 600, (g, w, h) => {
+    g.fillStyle = "#07090a"; g.fillRect(0, 0, w, h);
+    g.font = "bold 20px monospace"; g.textBaseline = "middle";
+    g.fillStyle = "#ffb000"; g.textAlign = "center";
+    g.fillText("LAP 31/53", w / 2, 18);
+    const row = (h - 40) / TOWER_CODES.length;
+    g.font = "bold 22px monospace";
+    TOWER_CODES.forEach((code, k) => {
+      const y = 40 + row * (k + 0.5);
+      g.fillStyle = "#f4f4f0"; g.textAlign = "right"; g.fillText(String(k + 1), 40, y);
+      g.fillStyle = "#ffb000"; g.textAlign = "left"; g.fillText(code, 54, y);
+    });
+  });
+  const head = canvasMaterial(256, 256, (g, w, h) => {
+    g.fillStyle = "#07090a"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#d81f2a";
+    g.beginPath(); g.roundRect(48, 30, 160, 130, 18); g.fill();
+    g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = "900 92px Arial, sans-serif"; g.fillText("GV", 128, 98);
+    g.font = "bold 34px Arial, sans-serif"; g.fillText("GRIDVIEW", 128, 210);
+  }, 0.45);
+  return { board, head };
+}
+
+function towers(struct, ground, path, parts, group, fence) {
+  if (!struct.towers.length) return;
+  const mats = towerMaterials();
+  const n = path.points.length;
   for (const t of struct.towers) {
-    const g = ground(t.x, t.z);
-    const near = path.nearest(t.x, t.z).point;
-    let dx = near[0] - t.x, dz = near[2] - t.z;
-    const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;     // コースの方を向く
-    const sx = dz, sz = -dx;                                // 表示板の横向き
-    parts.add("steel", box(1.4, t.height - 9, 1.4, t.x, g + (t.height - 9) / 2, t.z));
-    parts.add("building", box(3.4, 9.4, 0.8, t.x, g + t.height - 4.7, t.z, sx, sz));
-    parts.add("dark", box(3.0, 9.0, 0.1, t.x + dx * 0.42, g + t.height - 4.7, t.z + dz * 0.42, sx, sz));
+    const i = path.nearest(t.x, t.z).index;
+    const p = path.points[i], q = path.points[(i + 1) % n];
+    const h = Math.atan2(q[0] - p[0], q[2] - p[2]);
+    const fx = Math.sin(h), fz = Math.cos(h), sx = fz, sz = -fx;
+    let lat = (t.x - p[0]) * sx + (t.z - p[2]) * sz;
+    // 近くのピットウォールの上に寄せる
+    for (let k = -3; k <= 3; k++) {
+      const j = (i + k + n) % n;
+      const s = Math.sign(lat) || 1;
+      if (fence.pit[s][j] && !Number.isNaN(fence.off[s][j]) && Math.abs(Math.abs(lat) - fence.off[s][j]) < 6) { lat = s * fence.off[s][j]; break; }
+    }
+    const along = (t.x - p[0]) * fx + (t.z - p[2]) * fz;
+    const x = p[0] + sx * lat + fx * along, z = p[2] + sz * lat + fz * along;
+    const g = ground(x, z);
+    const H = t.height, LEGS = 7.0, HEAD = 3.0;
+    // 脚：格子の柱2本（コースに沿って並ぶ）と横の梁
+    for (const a of [-0.95, 0.95]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.7, LEGS + 0.3, 0.7), [LATTICE, LATTICE, MAT.dark, MAT.dark, LATTICE, LATTICE]);
+      leg.position.set(x + fx * a, g + (LEGS - 0.3) / 2, z + fz * a);
+      leg.rotation.y = h;
+      leg.castShadow = true;
+      group.add(leg);
+    }
+    for (const y of [2.4, 4.8]) parts.add("dark", box(2.6, 0.18, 0.18, x, g + y, z, fx, fz));
+    // 順位表（両面）と上の箱
+    const rot = Math.atan2(-fz, fx);   // 箱の x をコースに沿う向きに
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, H - LEGS - HEAD, 0.9), [MAT.dark, MAT.dark, MAT.dark, MAT.dark, mats.board, mats.board]);
+    body.position.set(x, g + (LEGS + H - HEAD) / 2, z);
+    body.rotation.y = rot;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(3.0, HEAD, 1.2), [MAT.dark, MAT.dark, MAT.dark, MAT.dark, mats.head, mats.head]);
+    top.position.set(x, g + H - HEAD / 2, z);
+    top.rotation.y = rot;
+    body.castShadow = top.castShadow = true;
+    group.add(body, top);
   }
 }
 
@@ -256,7 +426,11 @@ function fenceOffsets(data, struct) {
     side.push([tz / L, -tx / L]); // track.js と同じ左右の向き
   }
   const pitPts = data.scene.pit?.points ?? [];
-  const pitHalf = (data.scene.pit?.width ?? 0) / 2;
+  const pitHalf = (data.scene.pit?.width ?? 0) / 2;                                    // 一番広い所（道にかかるかの目安）
+  const pitHalfAt = (k) => (data.scene.pit?.widths?.[k] ?? data.scene.pit?.width ?? 0) / 2;   // 点ごと（出口は狭い）
+  // 近くの点だけを調べるための格子
+  const trackGrid = pointGrid(pts, 16), pitGrid = pointGrid(pitPts, 16);
+  const maxHalf = Math.max(...W) / 2;
 
   const fronts = [];
   for (const stand of data.stands) {
@@ -302,31 +476,34 @@ function fenceOffsets(data, struct) {
   function otherTrack(i, sx, sz, fx, fz) {
     const [px, , pz] = pts[i];
     let best = Infinity;
-    for (let j = 0; j < n; j++) {
+    // 金網の位置は中心線から 100m 足らずまでなので、それより先の縁は見なくてよい
+    trackGrid.near(px, pz, 130, (j) => {
       const di = Math.abs(i - j);
-      if (Math.min(di, n - di) < 30) continue;
+      if (Math.min(di, n - di) < 30) return;
       const rx = pts[j][0] - px, rz = pts[j][2] - pz;
-      if (Math.abs(rx * fx + rz * fz) > 6) continue;
+      if (Math.abs(rx * fx + rz * fz) > 6) return;
       const lat = rx * sx + rz * sz;
       if (lat > 0 && lat - W[j] / 2 < best) best = lat - W[j] / 2;
-    }
+    });
     return best;
   }
 
   const off = { 1: new Float32Array(n).fill(NaN), [-1]: new Float32Array(n).fill(NaN) };
+  const pit = { 1: new Uint8Array(n), [-1]: new Uint8Array(n) };   // その点の金網がピットウォールか
   for (let i = 0; i < n; i++) {
     if (bridge[i] > 0.5) continue;
     const [px, , pz] = pts[i];
     const [fx, fz] = fwd[i], [sx, sz] = side[i];
     const half = W[i] / 2;
 
-    let pitLat = Infinity;
-    for (const p of pitPts) {
+    let pitLat = Infinity, pitAt = -1;
+    pitGrid.near(px, pz, 41, (k) => {   // 前後4m・横40m より遠い点は関係ない
+      const p = pitPts[k];
       const rx = p[0] - px, rz = p[2] - pz;
-      if (Math.abs(rx * fx + rz * fz) > 4) continue;
+      if (Math.abs(rx * fx + rz * fz) > 4) return;
       const lat = rx * sx + rz * sz;
-      if (Math.abs(lat) < Math.abs(pitLat)) pitLat = lat;
-    }
+      if (Math.abs(lat) < Math.abs(pitLat) || (Math.abs(lat) === Math.abs(pitLat) && k < pitAt)) { pitLat = lat; pitAt = k; }
+    });
     const pitSide = Math.abs(pitLat) < 40 ? Math.sign(pitLat) : 0;
 
     const standD = { 1: Infinity, [-1]: Infinity };
@@ -343,8 +520,10 @@ function fenceOffsets(data, struct) {
     for (const s of [1, -1]) {
       let o = NaN;
       if (pitSide === s) {
-        const gap = Math.abs(pitLat) - half - pitHalf;
-        if (gap >= 1.2) o = half + gap / 2;
+        pit[s][i] = 1;
+        // ピットウォールはコースとピットレーンのすき間（1.2〜4.5m）に。出口のレーンのように芝生を広くはさむ所には無い
+        const gap = Math.abs(pitLat) - half - pitHalfAt(pitAt);
+        if (gap >= 1.2 && gap < 4.5) o = half + gap / 2;
       } else if (standD[s] < 100) {
         o = Math.max(half + 3, standD[s] - 4);
         const wl = wallLateral(px, pz, fx, fz, sx * s, sz * s, half + 0.8, Math.min(standD[s] - 2, 40));
@@ -360,8 +539,8 @@ function fenceOffsets(data, struct) {
   // ならす：短い切れ目を埋め、値のばらつきをならし、短すぎる区間は捨てる
   // そのあと、斜めに横切るコースやピットレーンの上にかかった所を外して、もう一度ならす
   const onRoad = (x, z) =>
-    pts.some((p, j) => (p[0] - x) ** 2 + (p[2] - z) ** 2 < (W[j] / 2 + 0.3) ** 2) ||
-    pitPts.some((p) => (p[0] - x) ** 2 + (p[2] - z) ** 2 < (pitHalf + 0.3) ** 2);
+    trackGrid.some(x, z, maxHalf + 0.3, (j) => (pts[j][0] - x) ** 2 + (pts[j][2] - z) ** 2 < (W[j] / 2 + 0.3) ** 2) ||
+    pitGrid.some(x, z, pitHalf + 0.3, (k) => (pitPts[k][0] - x) ** 2 + (pitPts[k][2] - z) ** 2 < (pitHalf + 0.3) ** 2);
   for (const s of [1, -1]) {
     let o = smoothRuns(off[s]);
     // ならし直すと位置が少し動くので、道にかからなくなるまで（最大4回）くり返す
@@ -384,7 +563,7 @@ function fenceOffsets(data, struct) {
     }
     off[s] = o;
   }
-  return { off, side };
+  return { off, side, pit };
 }
 
 function smoothRuns(a) {
@@ -419,15 +598,22 @@ function smoothRuns(a) {
   return out;
 }
 
+const BOARDS = wallBoardMaterial();
 const FENCE_TOP = 4.0;   // 金網の上端（地面から）
 const WALL_TOP = 1.05;   // 下の壁の高さ
 
-function fences(data, struct, ground, group, parts) {
+// models.json の replacesFence（多角形）の内側の金網は、別の塊（proxies の "fence-<モデルID>"）にして、
+// モデルが金網を持つときに隠せるようにする
+const fenceAreas = (data) => modelAreas(data, "replacesFence", "fence");
+
+function fences(data, struct, ground, group, parts, proxies, areaWalls = new Map()) {
   const pts = data.scene.track.points;
   const n = pts.length;
-  const { off, side } = fenceOffsets(data, struct);
-  const meshPos = [], meshUv = [];
-  const posts = [];
+  const fence = fenceOffsets(data, struct);
+  const { off, side, pit } = fence;
+  const target = () => ({ wallPos: [], railPos: [], meshPos: [], meshUv: [], posts: [], boardPos: [], boardUv: [], extra: [] });
+  const targets = new Map([[null, target()]]);
+  const areaOf = fenceAreas(data);
   for (const s of [1, -1]) {
     const o = off[s];
     const start = o.findIndex((v) => Number.isNaN(v));
@@ -440,107 +626,252 @@ function fences(data, struct, ground, group, parts) {
       const i = (start + k) % n;
       if (Number.isNaN(o[i])) { flush(); continue; }
       const x = pts[i][0] + side[i][0] * s * o[i], z = pts[i][2] + side[i][1] * s * o[i];
-      run.push({ x, z, y: ground(x, z), sx: side[i][0] * s, sz: side[i][1] * s });
+      run.push({ x, z, y: ground(x, z), sx: side[i][0] * s, sz: side[i][1] * s, pit: pit[s][i] === 1 });
     }
     flush();
   }
 
   function fenceRun(run) {
-    // 下のコンクリートの壁（厚さ30cm）
-    const wallPos = [];
-    let len = 0;
+    let len = 0, boardLen = 0;
     for (let k = 0; k < run.length - 1; k++) {
       const a = run[k], b = run[k + 1];
+      // 区間の真ん中がどのモデルの範囲か（範囲の外なら null）
+      const id = areaOf((a.x + b.x) / 2, (a.z + b.z) / 2);
+      const T = targets.get(id) ?? targets.set(id, target()).get(id);
+      // 下のコンクリートの壁（厚さ30cm）
       const t = 0.15;
       const ai = [a.x - a.sx * t, a.z - a.sz * t], ao = [a.x + a.sx * t, a.z + a.sz * t];
       const bi = [b.x - b.sx * t, b.z - b.sz * t], bo = [b.x + b.sx * t, b.z + b.sz * t];
       const ya = a.y + WALL_TOP, yb = b.y + WALL_TOP;
-      quad(wallPos, [ai[0], a.y - 0.5, ai[1]], [bi[0], b.y - 0.5, bi[1]], [bi[0], yb, bi[1]], [ai[0], ya, ai[1]]);
-      quad(wallPos, [ao[0], ya, ao[1]], [bo[0], yb, bo[1]], [bo[0], b.y - 0.5, bo[1]], [ao[0], a.y - 0.5, ao[1]]);
-      quad(wallPos, [ai[0], ya, ai[1]], [bi[0], yb, bi[1]], [bo[0], yb, bo[1]], [ao[0], ya, ao[1]]);
+      quad(T.wallPos, [ai[0], a.y - 0.5, ai[1]], [bi[0], b.y - 0.5, bi[1]], [bi[0], yb, bi[1]], [ai[0], ya, ai[1]]);
+      quad(T.wallPos, [ao[0], ya, ao[1]], [bo[0], yb, bo[1]], [bo[0], b.y - 0.5, bo[1]], [ao[0], a.y - 0.5, ao[1]]);
+      quad(T.wallPos, [ai[0], ya, ai[1]], [bi[0], yb, bi[1]], [bo[0], yb, bo[1]], [ao[0], ya, ao[1]]);
+      // ピットウォールのコース側の面の看板
+      if (a.pit && b.pit) {
+        const e = t + 0.012;
+        const d0 = Math.hypot(b.x - a.x, b.z - a.z);
+        const u0 = boardLen / (2 * BOARD_LEN), u1 = (boardLen + d0) / (2 * BOARD_LEN);
+        quad(T.boardPos, [a.x - a.sx * e, a.y + 0.12, a.z - a.sz * e], [b.x - b.sx * e, b.y + 0.12, b.z - b.sz * e],
+          [b.x - b.sx * e, yb - 0.1, b.z - b.sz * e], [a.x - a.sx * e, ya - 0.1, a.z - a.sz * e]);
+        T.boardUv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
+        boardLen += d0;
+      }
       // 金網（網目 0.5m ごとに1枚の絵）
       const d = Math.hypot(b.x - a.x, b.z - a.z);
       const u0 = len / 0.5, u1 = (len + d) / 0.5, v = (FENCE_TOP - WALL_TOP) / 0.5;
-      quad(meshPos, [a.x, ya, a.z], [b.x, yb, b.z], [b.x, b.y + FENCE_TOP, b.z], [a.x, a.y + FENCE_TOP, a.z]);
-      meshUv.push(u0, 0, u1, 0, u1, v, u0, 0, u1, v, u0, v);
+      quad(T.meshPos, [a.x, ya, a.z], [b.x, yb, b.z], [b.x, b.y + FENCE_TOP, b.z], [a.x, a.y + FENCE_TOP, a.z]);
+      T.meshUv.push(u0, 0, u1, 0, u1, v, u0, 0, u1, v, u0, v);
       len += d;
+      // 上の手すり
+      quad(T.railPos, [a.x, a.y + FENCE_TOP - 0.06, a.z], [b.x, b.y + FENCE_TOP - 0.06, b.z], [b.x, b.y + FENCE_TOP + 0.06, b.z], [a.x, a.y + FENCE_TOP + 0.06, a.z]);
     }
-    parts.add("concrete", triangles(wallPos));
-    // 支柱（4mごと）と上の手すり
-    for (const p of run) posts.push(p);
-    const railPos = [];
-    for (let k = 0; k < run.length - 1; k++) {
-      const a = run[k], b = run[k + 1];
-      quad(railPos, [a.x, a.y + FENCE_TOP - 0.06, a.z], [b.x, b.y + FENCE_TOP - 0.06, b.z], [b.x, b.y + FENCE_TOP + 0.06, b.z], [a.x, a.y + FENCE_TOP + 0.06, a.z]);
+    // 支柱（点ごと）
+    for (const p of run) {
+      const id = areaOf(p.x, p.z);
+      (targets.get(id) ?? targets.set(id, target()).get(id)).posts.push(p);
     }
-    parts.add("steel", triangles(railPos));
   }
 
-  if (meshPos.length) {
-    const mesh = new THREE.Mesh(triangles(meshPos, meshUv), FENCE_MESH);
-    mesh.userData.noAO = true;  // 透ける網は、陰（AO）の計算では無いものとして扱う
-    mesh.renderOrder = 1;
-    group.add(mesh);
+  // 範囲の内側の OSM の壁（barriers が分けておいた物）
+  for (const [id, list] of areaWalls) (targets.get(id) ?? targets.set(id, target()).get(id)).extra.push(...list);
+
+  for (const [id, T] of targets) {
+    // 範囲の外はほかの設置物とまとめて描く。範囲の内側は別の塊にする
+    const into = id ? new THREE.Group() : group;
+    const own = id ? collector() : parts;
+    for (const e of T.extra) own.add(e.key, e.geo);
+    if (T.wallPos.length) own.add("concrete", triangles(T.wallPos));
+    if (T.railPos.length) own.add("steel", triangles(T.railPos));
+    if (id) own.build(into);
+    if (T.meshPos.length) {
+      const mesh = new THREE.Mesh(triangles(T.meshPos, T.meshUv), FENCE_MESH);
+      mesh.userData.noAO = true;  // 透ける網は、陰（AO）の計算では無いものとして扱う
+      mesh.renderOrder = 1;
+      into.add(mesh);
+    }
+    if (T.boardPos.length) {
+      const boards = new THREE.Mesh(triangles(T.boardPos, T.boardUv), BOARDS);
+      boards.receiveShadow = true;
+      into.add(boards);
+    }
+    if (T.posts.length) {
+      const post = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, FENCE_TOP - WALL_TOP, 0.09), MAT.steel, T.posts.length);
+      const m = new THREE.Matrix4();
+      T.posts.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, p.y + (FENCE_TOP + WALL_TOP) / 2, p.z)));
+      post.castShadow = true;
+      into.add(post);
+    }
+    if (id) {
+      into.name = id;
+      proxies.set(id, into);
+      group.add(into);
+    }
   }
-  const post = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, FENCE_TOP - WALL_TOP, 0.09), MAT.steel, posts.length);
-  const m = new THREE.Matrix4();
-  posts.forEach((p, k) => post.setMatrixAt(k, m.makeTranslation(p.x, p.y + (FENCE_TOP + WALL_TOP) / 2, p.z)));
-  post.castShadow = true;
-  group.add(post);
-  return off;
+  return fence;
 }
 
-// ── コース上の設置物：スタートの門（シグナル）とグリッドの枠 ──
-function startArea(data, path, fenceOff, parts, group) {
+// ── コース上の設置物（layout.js の位置）：グリッドの枠、横断幕の橋とスタートの灯火、ピット出口の信号 ──
+function startArea(data, path, fence, ground, parts, group) {
   const { points, widths } = data.scene.track;
-  const W = widths[0], half = W / 2;
-  const p = path.at(0);
-  const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
-  const sx = fz, sz = -fx; // 左右の向き（track.js と同じ）
-  const y = points[0][1];
+  const n = points.length;
+  const { off, pit } = fence;
+  const m = new THREE.Matrix4();
+  const station = (d) => {
+    const p = path.at(d);
+    const i = path.nearest(p.x, p.z).index;
+    const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+    return { p, i, fx, fz, sx: fz, sz: -fx, half: widths[i] / 2 };   // 左右の向きは track.js と同じ（+ が進む向きの左）
+  };
+  // ピットレーンのある側（+1 / -1）。その点で決まらなければ前後を探す
+  const pitSideAt = (i) => {
+    for (let k = 0; k < 12; k++) for (const j of [i + k, i - k]) {
+      const q = ((j % n) + n) % n;
+      for (const s of [1, -1]) if (pit[s][q] && !Number.isNaN(off[s][q])) return s;
+    }
+    return -1;
+  };
 
-  // 門：両側の柱と、コースをまたぐ梁。ピット側の柱はピットウォールの上に立てる
-  const latA = Number.isNaN(fenceOff[1][0]) ? half + 2.5 : fenceOff[1][0];
-  const latB = -(Number.isNaN(fenceOff[-1][0]) ? half + 2.5 : fenceOff[-1][0]);
-  const beamY = y + 6.4;
-  for (const lat of [latA, latB]) {
-    const x = p.x + sx * lat, z = p.z + sz * lat;
-    parts.add("steel", box(0.5, beamY - y + 0.3, 0.5, x, (beamY + y) / 2, z));
+  // グリッドの枠（白い「コ」の字＋黄色の線）。スタートラインの 6m 手前から 8m おきに左右交互
+  const white = mergeGeometries([
+    new THREE.BoxGeometry(2.4, 0.02, 0.2),
+    new THREE.BoxGeometry(0.2, 0.02, 1.4).translate(-1.1, 0, -0.7),
+    new THREE.BoxGeometry(0.2, 0.02, 1.4).translate(1.1, 0, -0.7),
+  ].map((g) => g.toNonIndexed()));
+  const yellow = new THREE.BoxGeometry(2.0, 0.02, 0.12).translate(0, 0, -0.45);
+  const gridW = new THREE.InstancedMesh(white, MAT.paint, GRID_SLOTS);
+  const gridY = new THREE.InstancedMesh(yellow, MAT.yellow, GRID_SLOTS);
+  for (let k = 0; k < GRID_SLOTS; k++) {
+    const g = path.at(START_LINE - (6 + 8 * k));
+    const gx = Math.sin(g.heading), gz = Math.cos(g.heading);
+    const W = widths[path.nearest(g.x, g.z).index];
+    const lat = (k % 2 === 0 ? 1 : -1) * W * 0.22;
+    m.makeRotationY(g.heading).setPosition(g.x + gz * lat, g.y + 0.16, g.z - gx * lat);
+    gridW.setMatrixAt(k, m);
+    gridY.setMatrixAt(k, m);
   }
-  const mid = (latA + latB) / 2;
-  parts.add("steel", box(latA - latB + 0.5, 0.5, 0.6, p.x + sx * mid, beamY, p.z + sz * mid, sx, sz));
-  // シグナル（5つ×2段の灯火。消灯している）
-  parts.add("dark", box(4.4, 1.5, 0.4, p.x, beamY - 1.0, p.z, sx, sz));
-  const lamp = new THREE.CircleGeometry(0.22, 16);
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0x2b2f32, emissive: 0x3a0b0b, roughness: 0.4 });
-  const lamps = new THREE.InstancedMesh(lamp, lampMat, 10);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, p.heading + Math.PI, 0));
-  let k = 0;
-  for (let c = 0; c < 5; c++) {
-    for (let r = 0; r < 2; r++) {
-      const lat = (c - 2) * 0.8;
-      m.compose(new THREE.Vector3(p.x + sx * lat - fx * 0.21, beamY - 0.7 - r * 0.6, p.z + sz * lat - fz * 0.21), q, new THREE.Vector3(1, 1, 1));
-      lamps.setMatrixAt(k++, m);
+  gridW.receiveShadow = gridY.receiveShadow = true;
+  group.add(gridW, gridY);
+
+  // 横断幕の橋：ピット側は黒い格子の塔（ピットウォールの上）、スタンド側は鉄の柱。梁の両面に横断幕
+  const b = station(START_GANTRY);
+  const ps = pitSideAt(b.i);
+  const latPit = ps * (Number.isNaN(off[ps][b.i]) ? b.half + 1.5 : off[ps][b.i]);
+  const offStand = off[-ps][b.i];
+  const latStand = -ps * (Number.isNaN(offStand) ? b.half + 3 : offStand + 0.8);   // 金網のすぐ後ろ
+  const y0 = b.p.y;
+  const at = (lat, along = 0) => [b.p.x + b.sx * lat + b.fx * along, b.p.z + b.sz * lat + b.fz * along];
+  const BEAM = [7.0, 9.6], TOWER = 11.8;
+  {
+    const [x, z] = at(latPit + ps * 0.3);
+    const g = ground(x, z);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(1.6, TOWER + y0 - g, 1.6), [LATTICE, LATTICE, MAT.dark, MAT.dark, LATTICE, LATTICE]);
+    tower.position.set(x, (TOWER + y0 + g) / 2, z);
+    tower.rotation.y = b.p.heading;
+    tower.castShadow = true;
+    group.add(tower);
+    // 時計（架空。ブランド名なし）：グリッドの方を向く
+    const clock = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), clockMaterial());
+    clock.position.set(x - b.fx * 0.88, y0 + TOWER - 0.9, z - b.fz * 0.88);
+    clock.rotation.y = b.p.heading + Math.PI;
+    group.add(clock);
+    parts.add("dark", box(2.4, 1.5, 0.12, x - b.fx * 0.86 + b.fx * 0.07, y0 + TOWER - 0.9, z - b.fz * 0.86 + b.fz * 0.07, b.sx, b.sz));
+  }
+  {
+    const [x, z] = at(latStand);
+    const g = ground(x, z);
+    parts.add("steel", box(0.7, y0 + BEAM[1] - g, 0.7, x, (y0 + BEAM[1] + g) / 2, z));
+    parts.add("concrete", box(1.4, 0.6, 1.4, x, g + 0.2, z));
+  }
+  {
+    const len = Math.abs(latPit - latStand) + 0.6;
+    const [x, z] = at((latPit + latStand) / 2);
+    const banner = bannerMaterial(len / (BEAM[1] - BEAM[0]));
+    const geo = new THREE.BoxGeometry(len, BEAM[1] - BEAM[0], 0.9);
+    // BoxGeometry の面の順：+x, -x, +y, -y, +z（進む向きの前）, -z（グリッドの方）
+    const beam = new THREE.Mesh(geo, [MAT.dark, MAT.dark, MAT.steel, MAT.dark, banner, banner]);
+    beam.position.set(x, y0 + (BEAM[0] + BEAM[1]) / 2, z);
+    // 箱の x を左右の向きに（グリッドから見て、横断幕の右の端が青）
+    beam.rotation.y = Math.atan2(-b.sz, b.sx);
+    beam.castShadow = true;
+    group.add(beam);
+  }
+  // スタートの灯火：梁の下、中央より少し左。5列×2段（消灯）。グリッドの方を向く
+  {
+    const latL = 1.5, yL = y0 + BEAM[0] - 1.1;
+    const [x, z] = at(latL);
+    parts.add("dark", box(4.6, 1.6, 0.45, x, yL, z, b.sx, b.sz));
+    parts.add("steel", box(0.2, 0.5, 0.2, x + b.sx * 1.5, y0 + BEAM[0] - 0.15, z + b.sz * 1.5));
+    parts.add("steel", box(0.2, 0.5, 0.2, x - b.sx * 1.5, y0 + BEAM[0] - 0.15, z - b.sz * 1.5));
+    const lamps = new THREE.InstancedMesh(new THREE.CircleGeometry(0.22, 16), LAMP_OFF, 10);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, b.p.heading + Math.PI, 0));
+    let k = 0;
+    for (let c = 0; c < 5; c++) {
+      for (let r = 0; r < 2; r++) {
+        const lat = latL + (c - 2) * 0.85;
+        const [lx, lz] = at(lat, -0.24);
+        m.compose(new THREE.Vector3(lx, yL + 0.35 - r * 0.7, lz), q, new THREE.Vector3(1, 1, 1));
+        lamps.setMatrixAt(k++, m);
+      }
+    }
+    group.add(lamps);
+  }
+
+  // ピット出口の信号：ピットウォールが終わる所のピットレーン側。緑が点いている
+  {
+    let last = -1;
+    for (let k = 0; k < 40; k++) {
+      const j = (b.i + k) % n;
+      if (pit[ps][j] && !Number.isNaN(off[ps][j])) last = j;
+    }
+    if (last >= 0) {
+      const p = points[last];
+      const a = points[(last - 1 + n) % n];
+      const h = Math.atan2(p[0] - a[0], p[2] - a[2]);
+      const fx = Math.sin(h), fz = Math.cos(h);
+      const lat = ps * (off[ps][last] + 0.6);
+      const x = p[0] + fz * lat - fx * 3, z = p[2] - fx * lat - fz * 3;
+      const g = ground(x, z);
+      parts.add("steel", box(0.14, 3.0, 0.14, x, g + 1.5, z));
+      parts.add("dark", box(0.5, 1.1, 0.35, x, g + 3.2, z, -fz, fx));
+      const lamp = new THREE.CircleGeometry(0.15, 16);
+      for (const [dy, mat] of [[0.25, LAMP_OFF], [-0.22, LAMP_GREEN]]) {
+        const mesh = new THREE.Mesh(lamp, mat);
+        mesh.position.set(x - fx * 0.18, g + 3.2 + dy, z - fz * 0.18);
+        mesh.rotation.y = h + Math.PI;
+        group.add(mesh);
+      }
     }
   }
-  group.add(lamps);
+}
 
-  // グリッドの枠（22台分、8mずつ左右交互に下がる）
-  const mark = mergeGeometries([
-    new THREE.BoxGeometry(2.4, 0.02, 0.2),
-    new THREE.BoxGeometry(0.2, 0.02, 1.2).translate(-1.1, 0, -0.6),
-    new THREE.BoxGeometry(0.2, 0.02, 1.2).translate(1.1, 0, -0.6),
-  ].map((g) => g.toNonIndexed()));
-  const grid = new THREE.InstancedMesh(mark, MAT.paint, 22);
-  for (let i = 0; i < 22; i++) {
-    const g = path.at(-(6 + 8 * i));
-    const gx = Math.sin(g.heading), gz = Math.cos(g.heading);
-    const lat = (i % 2 === 0 ? 1 : -1) * W * 0.22;
-    m.makeRotationY(g.heading).setPosition(g.x + gz * lat, g.y + 0.16, g.z - gx * lat);
-    grid.setMatrixAt(i, m);
+// ピットウォールのチームのブース（ピットレーン側）：台、モニター、ひさし
+function pitBooths(data, path, fence, ground, parts) {
+  const { from, to, count } = PIT_BOOTHS;
+  const { off, pit } = fence;
+  for (let k = 0; k < count; k++) {
+    const d = from + ((to - from) * k) / Math.max(1, count - 1);
+    const p = path.at(d);
+    const i = path.nearest(p.x, p.z).index;
+    const s = [1, -1].find((v) => pit[v][i] && !Number.isNaN(off[v][i]));
+    if (!s) continue;
+    const fx = Math.sin(p.heading), fz = Math.cos(p.heading);
+    const sx = fz * s, sz = -fx * s;   // コースからピットレーンへの向き
+    const lat = off[s][i] + 0.15;      // 壁のピットレーン側の面
+    const P = (l, along = 0) => [p.x + sx * (lat + l) + fx * along, p.z + sz * (lat + l) + fz * along];
+    const [cx, cz] = P(0.6);
+    const g = ground(cx, cz);
+    const L = 4.2;
+    parts.add("dark", box(L, 1.0, 1.2, cx, g + 0.5, cz, fx, fz));                          // 台
+    parts.add("building", box(L, 0.08, 1.3, cx, g + 1.04, cz, fx, fz));                     // 机の天板
+    const [mx, mz] = P(0.15);
+    parts.add("dark", box(L - 0.6, 0.55, 0.08, mx, g + 1.45, mz, fx, fz));                  // モニター
+    const [rx, rz] = P(0.72);
+    parts.add("roof", box(L + 0.3, 0.12, 1.4, rx, g + 2.75, rz, fx, fz));                   // ひさし
+    for (const al of [-L / 2 + 0.1, L / 2 - 0.1]) {
+      const [qx, qz] = P(1.1, al);
+      parts.add("steel", box(0.08, 1.7, 0.08, qx, g + 1.9, qz));
+    }
   }
-  grid.receiveShadow = true;
-  group.add(grid);
 }
 
 // ── ブレーキングの目安の看板（長い直線の先の、遅いコーナーの手前に 3・2・1） ──
@@ -628,21 +959,28 @@ export function createStructures(data, path) {
   const ground = data.groundHeight;
   const struct = data.structures;
   const parts = collector();
+  const replaced = new Set((data.models?.models ?? []).flatMap((m) => m.replaces ?? []).map(String));
+  const proxies = new Map();
 
+  let areaWalls;
   if (struct) {
-    buildings(struct, ground, parts);
-    barriers(struct, ground, parts);
-    towers(struct, ground, path, parts);
+    buildings(struct, ground, parts, replaced, proxies);
+    for (const g of proxies.values()) group.add(g);
+    areaWalls = barriers(struct, ground, parts, fenceAreas(data));
   }
-  const fenceOff = fences(data, struct, ground, group, parts);
-  startArea(data, path, fenceOff, parts, group);
+  const fence = fences(data, struct, ground, group, parts, proxies, areaWalls);
+  if (struct) towers(struct, ground, path, parts, group, fence);
+  startArea(data, path, fence, ground, parts, group);
+  pitBooths(data, path, fence, ground, parts);
   brakeBoards(data, path, group);
   parts.build(group);
   const roofs = standRoofs(data, struct, group);
 
   return {
     group,
+    proxies,   // Blender のモデルに差し替える建物の、今の形（建物のID → 塊）
+    roofs,     // 屋根つきスタンドの屋根（スタンドのID → 塊）。モデルが屋根を持つときは userData.replaced で隠す
     // 上から席を選ぶあいだは、選んだスタンドの屋根を外して席が見えるようにする
-    hideRoof(standId) { for (const [id, g] of roofs) g.visible = id !== standId; },
+    hideRoof(standId) { for (const [id, g] of roofs) g.visible = id !== standId && !g.userData.replaced; },
   };
 }

@@ -27,6 +27,7 @@ export function createWorld(canvas) {
   renderer.shadowMap.autoUpdate = false;   // 必要なときだけ needsUpdate で描き直す
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
+  renderer.info.autoReset = false;          // 1コマぶん（影・AO・仕上げを含む）をまとめて数える（計測用）
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PAPER);
@@ -109,6 +110,7 @@ export function createWorld(canvas) {
   setAoScale(2000);
 
   const frameFns = new Set();
+  const renderedFns = new Set();   // 描いた直後に呼ぶ（計測用）
   const clock = new THREE.Clock();
 
   // 右パネルが出ているときは、描画の中心を左にずらしてパネルに隠れないようにする
@@ -170,8 +172,75 @@ export function createWorld(canvas) {
     return moved;
   }
 
+  // シェーダーを裏で（画面を止めずに）組み立てる。object はまだ scene に入っていなくてよい。
+  // 画面は仕上げ（composer）を通すので、描き先は画面でなく途中の絵（トーンマップなし）。同じ条件で組み立てる。
+  // 影（深さ）と AO（法線）を描くときは物ごとに別のシェーダーを使うので、材質を一時的に差し替えてそれも組み立てる
+  const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+  const depthOf = new WeakMap();
+  function shadowDepth(mat) {   // 影の描き方（WebGLShadowMap）と同じ設定の深さの材質
+    let d = depthOf.get(mat);
+    if (!d) {
+      d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+      d.side = mat.shadowSide ?? SHADOW_SIDE[mat.side];
+      d.map = mat.map ?? null;
+      d.alphaMap = mat.alphaMap ?? null;
+      d.alphaTest = mat.alphaTest ?? 0;
+      d.displacementMap = mat.displacementMap ?? null;
+      d.displacementScale = mat.displacementScale ?? 1;
+      depthOf.set(mat, d);
+    }
+    return d;
+  }
+  // target：光（と霧）をとる場面。noFog：影は霧なしで描くので、霧を外して組み立てる
+  function compileAs(object, pick, target = scene, noFog = false) {
+    const saved = [];
+    object.traverse((o) => {
+      if (!o.material) return;
+      const m = Array.isArray(o.material) ? o.material.map((x) => pick(o, x) ?? x) : pick(o, o.material);
+      if (!m) return;
+      saved.push([o, o.material]);
+      o.material = m;
+    });
+    const fog = target.fog;
+    if (noFog) target.fog = null;
+    renderer.setRenderTarget(composer.readBuffer);
+    try {
+      return renderer.compileAsync(object, camera, target);
+    } finally {
+      renderer.setRenderTarget(null);
+      target.fog = fog;
+      for (const [o, m] of saved) o.material = m;
+    }
+  }
+  function compile(object) {
+    return Promise.all([
+      compileAs(object, () => null),
+      compileAs(object, (o, m) => (o.castShadow ? shadowDepth(m) : null), scene, true),
+      compileAs(object, (o) => (o.userData.noAO ? null : ao.normalMaterial)),
+    ]);
+  }
+  // AO の計算とぼかし・重ねる処理（画面いっぱいの四角に描く。光の無い場面として描かれる）
+  function compilePasses() {
+    const quads = new THREE.Scene(), geo = new THREE.PlaneGeometry(2, 2);
+    for (const m of [ao.gtaoMaterial, ao.pdMaterial, ao.copyMaterial, ao.blendMaterial]) quads.add(new THREE.Mesh(geo, m));
+    return compileAs(quads, () => null, quads).finally(() => geo.dispose());
+  }
+  // 起動時は、組み立て終わるまで描かない（最初のコマで全部を一度に組み立てると、画面が長く固まる）
+  let held = false;
+  async function prepare() {
+    held = true;
+    try {
+      await Promise.all([compile(scene), compilePasses()]);
+    } catch (err) {
+      console.warn("シェーダーを先に組み立てられませんでした", err);
+    }
+    held = false;
+    wake();
+  }
+
   let lastRefresh = 0;
   renderer.setAnimationLoop((time) => {
+    if (held) return;
     const t = time ?? now();
     if (t < nextFrame - 2) return;                        // まだ描く時刻でない（2ms の余裕）
     const interval = frameInterval(t);
@@ -193,13 +262,23 @@ export function createWorld(canvas) {
     if (forceRedraw) renderer.shadowMap.needsUpdate = true;
     aoReuse = !moved && !forceRedraw;
     forceRedraw = false;
+    const shadow = renderer.shadowMap.needsUpdate;
+    renderer.info.reset();
+    const t0 = now();
     composer.render(dt);
+    if (renderedFns.size) {
+      const frame = { t, cpuMs: now() - t0, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, shadow, aoFull: !aoReuse };
+      for (const fn of renderedFns) fn(frame);
+    }
   });
 
   return {
     renderer, scene, camera, sun,
     onFrame: (fn) => frameFns.add(fn),
+    onRendered: (fn) => { renderedFns.add(fn); return () => renderedFns.delete(fn); },
     wake,                                        // しばらく60コマ/秒で描く（演出・操作中）
+    prepare,                                     // 起動時：シェーダーを裏で組み立ててから描き始める（Promise）
+    compile,                                     // 後から足す物のシェーダーを裏で組み立てる（Promise）
     invalidate: () => { forceRedraw = true; },   // 形が変わった（屋根を外した等）：影とAOを描き直す
     setViewShift: (x, y = 0) => { shift.target = x; shift.targetY = y; },
     setShadowFocus, setAoScale,
