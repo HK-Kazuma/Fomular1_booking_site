@@ -187,6 +187,30 @@ D席の前（S字・逆バンク）は `python model_d_stand_front.py` のモデ
 書き出したあと [gltf-transform](https://gltf-transform.dev/) で形（meshopt）と画像（KTX2）を圧縮すると、
 ダウンロードも GPU メモリも小さくなる（読み込み側は meshopt・KTX2 に対応済み。Draco には未対応）。
 
+## 公式の数値との突き合わせ
+
+鈴鹿サーキット公式サイトの座席表・各席のページから、席の構成と条件を `pipeline/official/` に取り込んである（2027年大会の販売ページ。2026-12-09 に確認）。
+
+- `official/seat_charts.json` … 席種ごとの ブロック・列数・席数（公式の座席表PDFから `official_charts.py` が読み取り）。座席表は「略図」で、アウトレットシート・カメラマンエリア・使用不可の列も数えてある（列数・席数の上限の目安）。PDFそのものは公式の著作物なので入れていない
+- `official/stand_info.json` … 席ごとの位置・屋根・車いす・トイレ・徒歩の距離と坂・視界の注意（各席ページの記載。ページに無いことは入れていない）
+- `official/course.json` … コース全長・幅・区間の長さ・標高の概算（コースガイド）、2009年の改修資料の数値
+- 公式が公開していないもの：スタンドの高さ・1段の高さ・列の奥行き・目の高さ、屋根・柵の寸法（`course.json` の `notPublished`）
+
+```bash
+cd pipeline
+python official_charts.py <公式PDFを置いたフォルダ>   # official/seat_charts.json を作り直す（PDF：…/images/seat/pdf/f1_<席種>.pdf）
+python check_official.py                              # stands.json と公式の座席表を突き合わせた表（スタンドの有無・列数・席数）
+python seats.py --official-rows                       # 列数に公式の最大列数の上限をかけて stands.json を作り直す（B1・B2 は除く）
+```
+
+突き合わせで分かったこと（`check_official.py`）：
+
+- 公式にあってこちらに無いスタンド：A2・H・I。公式の席に無いスタンド：L・N（OSM の名前）。D1〜D4・D5 は公式の D
+- 列数が公式の最大列数より多いスタンドがある（E 51列 ⇔ 公式18、D 44 ⇔ 27、P 26 ⇔ 9、R 33 ⇔ 19 など）。実際には無い奥の列
+- `seats.py --official-rows` で上限をかけると、B1・B2 以外はすべて公式の最大列数以内になる（席数は 116,422 → 101,608）。
+  B1・B2 を除くのは、`model_b_stand.py` の2階席の張り出しが B1 の列の並びに合わせてあるため（先にそちらを直す）。
+  上限をかけると奥の列が減るので、背面の屋根や柱の Blender モデル（V2 の屋根など）とのずれは画面で確認すること
+
 ## 地図データを作り直す
 
 ```bash

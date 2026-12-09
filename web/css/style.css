@@ -288,3 +288,18 @@ body[data-step="seat"] .photo-toggle { top: 132px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; }
 }
+
+/* ── チケットカード（右パネル） ── */
+.ticket-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ticket { border: 1px solid var(--line); border-radius: var(--r-large); background: var(--clay); overflow: hidden; transition: border-color .2s, box-shadow .2s; }
+.ticket.is-active { border-color: var(--purple); box-shadow: 0 6px 18px rgba(122, 47, 214, .16); }
+.ticket-head { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.ticket-head:hover { background: var(--purple-soft); }
+.ticket-type { display: grid; }
+.ticket-type small { color: var(--ink-soft); font-size: 11px; }
+.ticket-body { padding: 4px 14px 14px; border-top: 1px dashed var(--line); max-height: 52vh; overflow-y: auto; }
+.ticket-body .area-list button { padding-left: 0; padding-right: 0; }
+
+/* 席が決まったときに、パネルのチケットから眺めの画面へ飛ぶカード */
+.ticket-fly { position: fixed !important; bottom: auto !important; margin: 0; z-index: 30; pointer-events: none; will-change: transform; box-shadow: 0 18px 40px rgba(30, 42, 50, .35); translate: none; }
+.hud-card.is-landing { visibility: hidden; }

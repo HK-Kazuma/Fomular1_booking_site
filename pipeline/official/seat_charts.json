@@ -1,0 +1,2422 @@
+{
+ "A1": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_a1.pdf",
+  "blocks": {
+   "A": {
+    "rows": 3,
+    "rowCount": 3,
+    "seats": 33,
+    "maxSeatsPerRow": 11
+   },
+   "B": {
+    "rows": 6,
+    "rowCount": 6,
+    "seats": 51,
+    "maxSeatsPerRow": 12
+   },
+   "C": {
+    "rows": 7,
+    "rowCount": 7,
+    "seats": 84,
+    "maxSeatsPerRow": 12
+   },
+   "D": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 106,
+    "maxSeatsPerRow": 12
+   },
+   "E": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 132,
+    "maxSeatsPerRow": 12
+   },
+   "F": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 136,
+    "maxSeatsPerRow": 12
+   },
+   "G": {
+    "rows": 13,
+    "rowCount": 13,
+    "seats": 156,
+    "maxSeatsPerRow": 12
+   },
+   "H": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 180,
+    "maxSeatsPerRow": 12
+   },
+   "I": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 204,
+    "maxSeatsPerRow": 12
+   },
+   "J": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 216,
+    "maxSeatsPerRow": 12
+   },
+   "K": {
+    "rows": 20,
+    "rowCount": 20,
+    "seats": 240,
+    "maxSeatsPerRow": 12
+   },
+   "L": {
+    "rows": 20,
+    "rowCount": 20,
+    "seats": 240,
+    "maxSeatsPerRow": 12
+   },
+   "M": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 214,
+    "maxSeatsPerRow": 12
+   },
+   "N": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 216,
+    "maxSeatsPerRow": 12
+   },
+   "O": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 216,
+    "maxSeatsPerRow": 12
+   },
+   "AA": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 90,
+    "maxSeatsPerRow": 9
+   },
+   "AB": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 110,
+    "maxSeatsPerRow": 11
+   },
+   "AC": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AD": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AE": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AF": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AG": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AH": {
+    "rows": 12,
+    "rowCount": 11,
+    "seats": 132,
+    "maxSeatsPerRow": 12
+   },
+   "AI": {
+    "rows": 10,
+    "rowCount": 7,
+    "seats": 63,
+    "maxSeatsPerRow": 9
+   },
+   "AJ": {
+    "rows": 10,
+    "rowCount": 7,
+    "seats": 71,
+    "maxSeatsPerRow": 11
+   },
+   "AK": {
+    "rows": 10,
+    "rowCount": 4,
+    "seats": 60,
+    "maxSeatsPerRow": 15
+   }
+  },
+  "blockCount": 26,
+  "maxRows": 20,
+  "seats": 3790
+ },
+ "A2": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_a2.pdf",
+  "blocks": {
+   "C": {
+    "rows": 19,
+    "rowCount": 23,
+    "seats": 254,
+    "maxSeatsPerRow": 14
+   },
+   "F": {
+    "rows": 19,
+    "rowCount": 19,
+    "seats": 193,
+    "maxSeatsPerRow": 11
+   },
+   "": {
+    "rows": 19,
+    "rowCount": 19,
+    "seats": 254,
+    "maxSeatsPerRow": 14
+   },
+   "A": {
+    "rows": 19,
+    "rowCount": 19,
+    "seats": 285,
+    "maxSeatsPerRow": 15
+   },
+   "B": {
+    "rows": 19,
+    "rowCount": 19,
+    "seats": 266,
+    "maxSeatsPerRow": 14
+   },
+   "D": {
+    "rows": 19,
+    "rowCount": 19,
+    "seats": 266,
+    "maxSeatsPerRow": 14
+   },
+   "E": {
+    "rows": 19,
+    "rowCount": 19,
+    "seats": 209,
+    "maxSeatsPerRow": 11
+   },
+   "G": {
+    "rows": 19,
+    "rowCount": 19,
+    "seats": 209,
+    "maxSeatsPerRow": 11
+   },
+   "H": {
+    "rows": 19,
+    "rowCount": 19,
+    "seats": 266,
+    "maxSeatsPerRow": 14
+   },
+   "J": {
+    "rows": 19,
+    "rowCount": 16,
+    "seats": 224,
+    "maxSeatsPerRow": 14
+   },
+   "K": {
+    "rows": 19,
+    "rowCount": 16,
+    "seats": 240,
+    "maxSeatsPerRow": 15
+   }
+  },
+  "blockCount": 11,
+  "maxRows": 19,
+  "seats": 2666
+ },
+ "B1": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_b1.pdf",
+  "blocks": {
+   "A": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 116,
+    "maxSeatsPerRow": 14
+   },
+   "B": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 113,
+    "maxSeatsPerRow": 13
+   },
+   "C": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 108,
+    "maxSeatsPerRow": 12
+   },
+   "D": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 111,
+    "maxSeatsPerRow": 13
+   },
+   "E": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 116,
+    "maxSeatsPerRow": 14
+   },
+   "F": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 112,
+    "maxSeatsPerRow": 13
+   },
+   "G": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 109,
+    "maxSeatsPerRow": 13
+   },
+   "H": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 108,
+    "maxSeatsPerRow": 12
+   },
+   "I": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 109,
+    "maxSeatsPerRow": 13
+   },
+   "J": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 108,
+    "maxSeatsPerRow": 12
+   },
+   "K": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 108,
+    "maxSeatsPerRow": 12
+   }
+  },
+  "blockCount": 11,
+  "maxRows": 9,
+  "seats": 1218
+ },
+ "B2": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_b2.pdf",
+  "blocks": {
+   "A": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 259,
+    "maxSeatsPerRow": 12
+   },
+   "B": {
+    "rows": 22,
+    "rowCount": 25,
+    "seats": 235,
+    "maxSeatsPerRow": 12
+   },
+   "C": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 259,
+    "maxSeatsPerRow": 12
+   },
+   "D": {
+    "rows": 22,
+    "rowCount": 25,
+    "seats": 235,
+    "maxSeatsPerRow": 12
+   },
+   "E": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 259,
+    "maxSeatsPerRow": 12
+   },
+   "F": {
+    "rows": 22,
+    "rowCount": 25,
+    "seats": 235,
+    "maxSeatsPerRow": 12
+   },
+   "G": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 259,
+    "maxSeatsPerRow": 12
+   },
+   "H": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 259,
+    "maxSeatsPerRow": 12
+   },
+   "I": {
+    "rows": 22,
+    "rowCount": 25,
+    "seats": 235,
+    "maxSeatsPerRow": 12
+   },
+   "J": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 259,
+    "maxSeatsPerRow": 12
+   },
+   "K": {
+    "rows": 22,
+    "rowCount": 25,
+    "seats": 235,
+    "maxSeatsPerRow": 12
+   },
+   "L": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 259,
+    "maxSeatsPerRow": 12
+   },
+   "M": {
+    "rows": 22,
+    "rowCount": 25,
+    "seats": 235,
+    "maxSeatsPerRow": 12
+   },
+   "N": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 259,
+    "maxSeatsPerRow": 12
+   },
+   "O": {
+    "rows": 16,
+    "rowCount": 16,
+    "seats": 193,
+    "maxSeatsPerRow": 13
+   },
+   "P": {
+    "rows": 16,
+    "rowCount": 19,
+    "seats": 169,
+    "maxSeatsPerRow": 13
+   },
+   "Q": {
+    "rows": 16,
+    "rowCount": 16,
+    "seats": 193,
+    "maxSeatsPerRow": 13
+   },
+   "R": {
+    "rows": 16,
+    "rowCount": 16,
+    "seats": 193,
+    "maxSeatsPerRow": 13
+   },
+   "S": {
+    "rows": 16,
+    "rowCount": 19,
+    "seats": 169,
+    "maxSeatsPerRow": 13
+   },
+   "T": {
+    "rows": 16,
+    "rowCount": 16,
+    "seats": 193,
+    "maxSeatsPerRow": 13
+   }
+  },
+  "blockCount": 20,
+  "maxRows": 22,
+  "seats": 4592
+ },
+ "C": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_c.pdf",
+  "blocks": {
+   "D": {
+    "rows": 26,
+    "rowCount": 26,
+    "seats": 600,
+    "maxSeatsPerRow": 24
+   },
+   "E": {
+    "rows": 26,
+    "rowCount": 28,
+    "seats": 624,
+    "maxSeatsPerRow": 24
+   },
+   "F": {
+    "rows": 28,
+    "rowCount": 28,
+    "seats": 672,
+    "maxSeatsPerRow": 24
+   },
+   "G": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 708,
+    "maxSeatsPerRow": 24
+   },
+   "H": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "I": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "J": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "K": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "A": {
+    "rows": 20,
+    "rowCount": 19,
+    "seats": 456,
+    "maxSeatsPerRow": 24
+   },
+   "B": {
+    "rows": 24,
+    "rowCount": 23,
+    "seats": 540,
+    "maxSeatsPerRow": 24
+   },
+   "C": {
+    "rows": 24,
+    "rowCount": 23,
+    "seats": 552,
+    "maxSeatsPerRow": 24
+   },
+   "L": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "M": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "N": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "O": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "P": {
+    "rows": 31,
+    "rowCount": 31,
+    "seats": 744,
+    "maxSeatsPerRow": 24
+   },
+   "Q": {
+    "rows": 30,
+    "rowCount": 30,
+    "seats": 708,
+    "maxSeatsPerRow": 24
+   },
+   "R": {
+    "rows": 28,
+    "rowCount": 28,
+    "seats": 648,
+    "maxSeatsPerRow": 24
+   },
+   "S": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 548,
+    "maxSeatsPerRow": 24
+   },
+   "T": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 407,
+    "maxSeatsPerRow": 24
+   },
+   "U": {
+    "rows": 20,
+    "rowCount": 20,
+    "seats": 388,
+    "maxSeatsPerRow": 24
+   },
+   "V": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 181,
+    "maxSeatsPerRow": 12
+   }
+  },
+  "blockCount": 22,
+  "maxRows": 31,
+  "seats": 13728
+ },
+ "D": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_d.pdf",
+  "blocks": {
+   "AB": {
+    "rows": 11,
+    "rowCount": 13,
+    "seats": 183,
+    "maxSeatsPerRow": 16
+   },
+   "AA": {
+    "rows": 11,
+    "rowCount": 12,
+    "seats": 186,
+    "maxSeatsPerRow": 16
+   },
+   "AC": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "AD": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 168,
+    "maxSeatsPerRow": 16
+   },
+   "AE": {
+    "rows": 11,
+    "rowCount": 10,
+    "seats": 125,
+    "maxSeatsPerRow": 13
+   },
+   "AF": {
+    "rows": 11,
+    "rowCount": 10,
+    "seats": 125,
+    "maxSeatsPerRow": 13
+   },
+   "AG": {
+    "rows": 11,
+    "rowCount": 10,
+    "seats": 160,
+    "maxSeatsPerRow": 16
+   },
+   "AH": {
+    "rows": 11,
+    "rowCount": 10,
+    "seats": 124,
+    "maxSeatsPerRow": 15
+   },
+   "AI": {
+    "rows": 11,
+    "rowCount": 9,
+    "seats": 128,
+    "maxSeatsPerRow": 16
+   },
+   "AJ": {
+    "rows": 12,
+    "rowCount": 10,
+    "seats": 132,
+    "maxSeatsPerRow": 15
+   },
+   "AK": {
+    "rows": 13,
+    "rowCount": 10,
+    "seats": 151,
+    "maxSeatsPerRow": 16
+   },
+   "AS": {
+    "rows": 21,
+    "rowCount": 18,
+    "seats": 278,
+    "maxSeatsPerRow": 16
+   },
+   "AL": {
+    "rows": 14,
+    "rowCount": 10,
+    "seats": 126,
+    "maxSeatsPerRow": 14
+   },
+   "AN": {
+    "rows": 16,
+    "rowCount": 12,
+    "seats": 141,
+    "maxSeatsPerRow": 15
+   },
+   "AO": {
+    "rows": 17,
+    "rowCount": 13,
+    "seats": 147,
+    "maxSeatsPerRow": 15
+   },
+   "AP": {
+    "rows": 17,
+    "rowCount": 13,
+    "seats": 158,
+    "maxSeatsPerRow": 15
+   },
+   "AQ": {
+    "rows": 18,
+    "rowCount": 14,
+    "seats": 175,
+    "maxSeatsPerRow": 15
+   },
+   "AR": {
+    "rows": 20,
+    "rowCount": 15,
+    "seats": 222,
+    "maxSeatsPerRow": 16
+   },
+   "AM": {
+    "rows": 15,
+    "rowCount": 14,
+    "seats": 139,
+    "maxSeatsPerRow": 15
+   },
+   "A": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 310,
+    "maxSeatsPerRow": 16
+   },
+   "B": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 352,
+    "maxSeatsPerRow": 16
+   },
+   "C": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 287,
+    "maxSeatsPerRow": 16
+   },
+   "D": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 272,
+    "maxSeatsPerRow": 16
+   },
+   "E": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 272,
+    "maxSeatsPerRow": 16
+   },
+   "F": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 272,
+    "maxSeatsPerRow": 16
+   },
+   "G": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 170,
+    "maxSeatsPerRow": 10
+   },
+   "AY": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 242,
+    "maxSeatsPerRow": 15
+   },
+   "AZ": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 238,
+    "maxSeatsPerRow": 15
+   },
+   "BA": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 238,
+    "maxSeatsPerRow": 15
+   },
+   "BB": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 238,
+    "maxSeatsPerRow": 15
+   },
+   "BC": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 238,
+    "maxSeatsPerRow": 15
+   },
+   "BD": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 233,
+    "maxSeatsPerRow": 15
+   },
+   "AX": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 348,
+    "maxSeatsPerRow": 16
+   },
+   "AW": {
+    "rows": 22,
+    "rowCount": 21,
+    "seats": 336,
+    "maxSeatsPerRow": 16
+   },
+   "AV": {
+    "rows": 22,
+    "rowCount": 21,
+    "seats": 326,
+    "maxSeatsPerRow": 16
+   },
+   "AU": {
+    "rows": 22,
+    "rowCount": 20,
+    "seats": 320,
+    "maxSeatsPerRow": 16
+   },
+   "AT": {
+    "rows": 22,
+    "rowCount": 19,
+    "seats": 296,
+    "maxSeatsPerRow": 16
+   },
+   "CA": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 72,
+    "maxSeatsPerRow": 9
+   },
+   "CB": {
+    "rows": 27,
+    "rowCount": 27,
+    "seats": 231,
+    "maxSeatsPerRow": 9
+   },
+   "CC": {
+    "rows": 27,
+    "rowCount": 27,
+    "seats": 378,
+    "maxSeatsPerRow": 14
+   },
+   "CD": {
+    "rows": 27,
+    "rowCount": 27,
+    "seats": 378,
+    "maxSeatsPerRow": 14
+   },
+   "CE": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 140,
+    "maxSeatsPerRow": 14
+   },
+   "CF": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 140,
+    "maxSeatsPerRow": 14
+   },
+   "CG": {
+    "rows": 7,
+    "rowCount": 7,
+    "seats": 77,
+    "maxSeatsPerRow": 11
+   },
+   "CH": {
+    "rows": 7,
+    "rowCount": 7,
+    "seats": 63,
+    "maxSeatsPerRow": 9
+   },
+   "CI": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 90,
+    "maxSeatsPerRow": 9
+   },
+   "CJ": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 90,
+    "maxSeatsPerRow": 9
+   },
+   "CK": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 165,
+    "maxSeatsPerRow": 15
+   },
+   "CL": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 121,
+    "maxSeatsPerRow": 11
+   },
+   "CM": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 120,
+    "maxSeatsPerRow": 15
+   }
+  },
+  "blockCount": 50,
+  "maxRows": 27,
+  "seats": 10097
+ },
+ "E": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_e.pdf",
+  "blocks": {
+   "": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 274,
+    "maxSeatsPerRow": 24
+   },
+   "J": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 195,
+    "maxSeatsPerRow": 13
+   },
+   "K": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 267,
+    "maxSeatsPerRow": 17
+   },
+   "N": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 272,
+    "maxSeatsPerRow": 16
+   },
+   "O": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 272,
+    "maxSeatsPerRow": 16
+   },
+   "P": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 272,
+    "maxSeatsPerRow": 16
+   },
+   "Q": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 240,
+    "maxSeatsPerRow": 16
+   },
+   "R": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 100,
+    "maxSeatsPerRow": 16
+   },
+   "H": {
+    "rows": 9,
+    "rowCount": 8,
+    "seats": 88,
+    "maxSeatsPerRow": 12
+   },
+   "L": {
+    "rows": 17,
+    "rowCount": 16,
+    "seats": 250,
+    "maxSeatsPerRow": 17
+   },
+   "M": {
+    "rows": 17,
+    "rowCount": 16,
+    "seats": 248,
+    "maxSeatsPerRow": 16
+   },
+   "A": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 242,
+    "maxSeatsPerRow": 15
+   },
+   "B": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 242,
+    "maxSeatsPerRow": 15
+   },
+   "C": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 242,
+    "maxSeatsPerRow": 15
+   },
+   "D": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 242,
+    "maxSeatsPerRow": 15
+   },
+   "E": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 254,
+    "maxSeatsPerRow": 15
+   },
+   "F": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 272,
+    "maxSeatsPerRow": 16
+   },
+   "G": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 100,
+    "maxSeatsPerRow": 14
+   },
+   "AA": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 165,
+    "maxSeatsPerRow": 15
+   },
+   "AB": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 165,
+    "maxSeatsPerRow": 15
+   },
+   "AC": {
+    "rows": 14,
+    "rowCount": 14,
+    "seats": 210,
+    "maxSeatsPerRow": 15
+   },
+   "AD": {
+    "rows": 14,
+    "rowCount": 14,
+    "seats": 210,
+    "maxSeatsPerRow": 15
+   },
+   "AE": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 144,
+    "maxSeatsPerRow": 12
+   },
+   "AF": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 132,
+    "maxSeatsPerRow": 11
+   },
+   "AG": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 144,
+    "maxSeatsPerRow": 12
+   },
+   "AH": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 216,
+    "maxSeatsPerRow": 12
+   },
+   "AI": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 198,
+    "maxSeatsPerRow": 11
+   },
+   "AJ": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 198,
+    "maxSeatsPerRow": 11
+   },
+   "AK": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 198,
+    "maxSeatsPerRow": 12
+   }
+  },
+  "blockCount": 29,
+  "maxRows": 18,
+  "seats": 6052
+ },
+ "G": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_g.pdf",
+  "blocks": {
+   "A": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 90,
+    "maxSeatsPerRow": 10
+   },
+   "B": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "C": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "D": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "E": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "F": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "G": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "H": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "I": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "J": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "K": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "L": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 144,
+    "maxSeatsPerRow": 16
+   },
+   "M": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 54,
+    "maxSeatsPerRow": 6
+   },
+   "AA": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 103,
+    "maxSeatsPerRow": 12
+   },
+   "AB": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 99,
+    "maxSeatsPerRow": 11
+   },
+   "AC": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 99,
+    "maxSeatsPerRow": 11
+   },
+   "AD": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 99,
+    "maxSeatsPerRow": 11
+   },
+   "AE": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 99,
+    "maxSeatsPerRow": 11
+   },
+   "AF": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 99,
+    "maxSeatsPerRow": 11
+   },
+   "AG": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 246,
+    "maxSeatsPerRow": 15
+   },
+   "AH": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 255,
+    "maxSeatsPerRow": 15
+   },
+   "AI": {
+    "rows": 28,
+    "rowCount": 28,
+    "seats": 420,
+    "maxSeatsPerRow": 15
+   },
+   "AJ": {
+    "rows": 28,
+    "rowCount": 28,
+    "seats": 392,
+    "maxSeatsPerRow": 14
+   },
+   "AK": {
+    "rows": 28,
+    "rowCount": 28,
+    "seats": 308,
+    "maxSeatsPerRow": 11
+   },
+   "AL": {
+    "rows": 28,
+    "rowCount": 28,
+    "seats": 392,
+    "maxSeatsPerRow": 14
+   },
+   "AM": {
+    "rows": 28,
+    "rowCount": 28,
+    "seats": 420,
+    "maxSeatsPerRow": 15
+   },
+   "N": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 99,
+    "maxSeatsPerRow": 9
+   },
+   "O": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "P": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "Q": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "R": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "S": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "T": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "U": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "V": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "W": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "X": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "Y": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 110,
+    "maxSeatsPerRow": 10
+   },
+   "AN": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 108,
+    "maxSeatsPerRow": 9
+   },
+   "AO": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "AP": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AQ": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AR": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AS": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AT": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AU": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AV": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 168,
+    "maxSeatsPerRow": 14
+   },
+   "AW": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 180,
+    "maxSeatsPerRow": 15
+   }
+  },
+  "blockCount": 48,
+  "maxRows": 28,
+  "seats": 8288
+ },
+ "H": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_h.pdf",
+  "blocks": {
+   "A": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 144,
+    "maxSeatsPerRow": 12
+   },
+   "B": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 132,
+    "maxSeatsPerRow": 11
+   },
+   "C": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 132,
+    "maxSeatsPerRow": 11
+   },
+   "D": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 132,
+    "maxSeatsPerRow": 11
+   },
+   "E": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 180,
+    "maxSeatsPerRow": 15
+   }
+  },
+  "blockCount": 5,
+  "maxRows": 12,
+  "seats": 720
+ },
+ "I": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_i.pdf",
+  "blocks": {
+   "AA": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 114,
+    "maxSeatsPerRow": 12
+   },
+   "AB": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 114,
+    "maxSeatsPerRow": 12
+   },
+   "AC": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 147,
+    "maxSeatsPerRow": 15
+   },
+   "AD": {
+    "rows": 11,
+    "rowCount": 16,
+    "seats": 147,
+    "maxSeatsPerRow": 12
+   },
+   "AE": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 162,
+    "maxSeatsPerRow": 18
+   },
+   "AF": {
+    "rows": 10,
+    "rowCount": 14,
+    "seats": 162,
+    "maxSeatsPerRow": 15
+   },
+   "AG": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 162,
+    "maxSeatsPerRow": 18
+   },
+   "AH": {
+    "rows": 10,
+    "rowCount": 14,
+    "seats": 162,
+    "maxSeatsPerRow": 15
+   },
+   "A": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "B": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "C": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 95,
+    "maxSeatsPerRow": 8
+   },
+   "D": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "E": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "F": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "G": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "H": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "I": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 240,
+    "maxSeatsPerRow": 20
+   },
+   "J": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 96,
+    "maxSeatsPerRow": 8
+   },
+   "AJ": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 132,
+    "maxSeatsPerRow": 11
+   },
+   "AK": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 132,
+    "maxSeatsPerRow": 11
+   },
+   "AL": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 144,
+    "maxSeatsPerRow": 12
+   }
+  },
+  "blockCount": 21,
+  "maxRows": 12,
+  "seats": 2681
+ },
+ "M": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_m.pdf",
+  "blocks": {
+   "A": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 96,
+    "maxSeatsPerRow": 12
+   },
+   "B": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 88,
+    "maxSeatsPerRow": 11
+   },
+   "C": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 96,
+    "maxSeatsPerRow": 12
+   },
+   "D": {
+    "rows": 6,
+    "rowCount": 6,
+    "seats": 72,
+    "maxSeatsPerRow": 12
+   },
+   "E": {
+    "rows": 6,
+    "rowCount": 6,
+    "seats": 72,
+    "maxSeatsPerRow": 12
+   },
+   "F": {
+    "rows": 16,
+    "rowCount": 16,
+    "seats": 240,
+    "maxSeatsPerRow": 15
+   },
+   "G": {
+    "rows": 16,
+    "rowCount": 16,
+    "seats": 176,
+    "maxSeatsPerRow": 11
+   },
+   "H": {
+    "rows": 16,
+    "rowCount": 16,
+    "seats": 240,
+    "maxSeatsPerRow": 15
+   }
+  },
+  "blockCount": 8,
+  "maxRows": 16,
+  "seats": 1080
+ },
+ "O": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_o.pdf",
+  "blocks": {
+   "A": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 261,
+    "maxSeatsPerRow": 12
+   },
+   "B": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 350,
+    "maxSeatsPerRow": 14
+   },
+   "D": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 324,
+    "maxSeatsPerRow": 14
+   },
+   "E": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 324,
+    "maxSeatsPerRow": 14
+   },
+   "G": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 261,
+    "maxSeatsPerRow": 12
+   },
+   "H": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 261,
+    "maxSeatsPerRow": 12
+   },
+   "J": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 324,
+    "maxSeatsPerRow": 14
+   },
+   "K": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 324,
+    "maxSeatsPerRow": 14
+   },
+   "L": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 350,
+    "maxSeatsPerRow": 14
+   },
+   "N": {
+    "rows": 25,
+    "rowCount": 25,
+    "seats": 336,
+    "maxSeatsPerRow": 15
+   },
+   "C": {
+    "rows": 25,
+    "rowCount": 19,
+    "seats": 266,
+    "maxSeatsPerRow": 14
+   },
+   "F": {
+    "rows": 25,
+    "rowCount": 19,
+    "seats": 266,
+    "maxSeatsPerRow": 14
+   },
+   "I": {
+    "rows": 25,
+    "rowCount": 19,
+    "seats": 266,
+    "maxSeatsPerRow": 14
+   },
+   "M": {
+    "rows": 25,
+    "rowCount": 19,
+    "seats": 266,
+    "maxSeatsPerRow": 14
+   }
+  },
+  "blockCount": 14,
+  "maxRows": 25,
+  "seats": 4179
+ },
+ "P": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_p.pdf",
+  "blocks": {
+   "A": {
+    "rows": 7,
+    "rowCount": 7,
+    "seats": 105,
+    "maxSeatsPerRow": 15
+   },
+   "B": {
+    "rows": 7,
+    "rowCount": 7,
+    "seats": 98,
+    "maxSeatsPerRow": 14
+   },
+   "C": {
+    "rows": 7,
+    "rowCount": 7,
+    "seats": 98,
+    "maxSeatsPerRow": 14
+   },
+   "D": {
+    "rows": 7,
+    "rowCount": 7,
+    "seats": 105,
+    "maxSeatsPerRow": 15
+   },
+   "E": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 120,
+    "maxSeatsPerRow": 15
+   },
+   "F": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 112,
+    "maxSeatsPerRow": 14
+   },
+   "G": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 112,
+    "maxSeatsPerRow": 14
+   },
+   "H": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 112,
+    "maxSeatsPerRow": 14
+   },
+   "I": {
+    "rows": 8,
+    "rowCount": 8,
+    "seats": 120,
+    "maxSeatsPerRow": 15
+   },
+   "J": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 135,
+    "maxSeatsPerRow": 15
+   },
+   "K": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 126,
+    "maxSeatsPerRow": 14
+   },
+   "L": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 126,
+    "maxSeatsPerRow": 14
+   },
+   "M": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 126,
+    "maxSeatsPerRow": 14
+   },
+   "N": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 126,
+    "maxSeatsPerRow": 14
+   },
+   "O": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 135,
+    "maxSeatsPerRow": 15
+   }
+  },
+  "blockCount": 15,
+  "maxRows": 9,
+  "seats": 1756
+ },
+ "Q1": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_q1.pdf",
+  "blocks": {
+   "A": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 65,
+    "maxSeatsPerRow": 6
+   },
+   "B": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 136,
+    "maxSeatsPerRow": 12
+   },
+   "C": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 136,
+    "maxSeatsPerRow": 12
+   },
+   "D": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 136,
+    "maxSeatsPerRow": 12
+   },
+   "E": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 136,
+    "maxSeatsPerRow": 12
+   },
+   "F": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 120,
+    "maxSeatsPerRow": 12
+   },
+   "G": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 112,
+    "maxSeatsPerRow": 12
+   },
+   "H": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 108,
+    "maxSeatsPerRow": 12
+   },
+   "I": {
+    "rows": 10,
+    "rowCount": 9,
+    "seats": 94,
+    "maxSeatsPerRow": 12
+   },
+   "J": {
+    "rows": 10,
+    "rowCount": 7,
+    "seats": 81,
+    "maxSeatsPerRow": 12
+   },
+   "AA": {
+    "rows": 6,
+    "rowCount": 6,
+    "seats": 48,
+    "maxSeatsPerRow": 8
+   },
+   "AB": {
+    "rows": 6,
+    "rowCount": 6,
+    "seats": 96,
+    "maxSeatsPerRow": 16
+   },
+   "AC": {
+    "rows": 6,
+    "rowCount": 6,
+    "seats": 48,
+    "maxSeatsPerRow": 8
+   }
+  },
+  "blockCount": 13,
+  "maxRows": 12,
+  "seats": 1316
+ },
+ "Q2": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_q2.pdf",
+  "blocks": {
+   "A": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "B": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "C": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "D": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "E": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "F": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "G": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "H": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "I": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "J": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "K": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "L": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "M": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "N": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "O": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "P": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "Q": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "R": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "S": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "T": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   },
+   "U": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 150,
+    "maxSeatsPerRow": 10
+   }
+  },
+  "blockCount": 21,
+  "maxRows": 15,
+  "seats": 3150
+ },
+ "R": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_r.pdf",
+  "blocks": {
+   "A": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 163,
+    "maxSeatsPerRow": 15
+   },
+   "B": {
+    "rows": 16,
+    "rowCount": 15,
+    "seats": 204,
+    "maxSeatsPerRow": 16
+   },
+   "C": {
+    "rows": 15,
+    "rowCount": 14,
+    "seats": 188,
+    "maxSeatsPerRow": 16
+   },
+   "D": {
+    "rows": 16,
+    "rowCount": 15,
+    "seats": 205,
+    "maxSeatsPerRow": 16
+   },
+   "E": {
+    "rows": 17,
+    "rowCount": 16,
+    "seats": 220,
+    "maxSeatsPerRow": 16
+   },
+   "F": {
+    "rows": 18,
+    "rowCount": 17,
+    "seats": 198,
+    "maxSeatsPerRow": 12
+   },
+   "G": {
+    "rows": 19,
+    "rowCount": 17,
+    "seats": 204,
+    "maxSeatsPerRow": 12
+   },
+   "H": {
+    "rows": 19,
+    "rowCount": 17,
+    "seats": 204,
+    "maxSeatsPerRow": 12
+   },
+   "I": {
+    "rows": 19,
+    "rowCount": 17,
+    "seats": 204,
+    "maxSeatsPerRow": 12
+   },
+   "J": {
+    "rows": 19,
+    "rowCount": 17,
+    "seats": 204,
+    "maxSeatsPerRow": 12
+   },
+   "K": {
+    "rows": 19,
+    "rowCount": 17,
+    "seats": 204,
+    "maxSeatsPerRow": 12
+   },
+   "L": {
+    "rows": 11,
+    "rowCount": 9,
+    "seats": 126,
+    "maxSeatsPerRow": 16
+   }
+  },
+  "blockCount": 12,
+  "maxRows": 19,
+  "seats": 2324
+ },
+ "S": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_s.pdf",
+  "blocks": {
+   "A": {
+    "rows": 20,
+    "rowCount": 15,
+    "seats": 180,
+    "maxSeatsPerRow": 12
+   },
+   "B": {
+    "rows": 20,
+    "rowCount": 15,
+    "seats": 180,
+    "maxSeatsPerRow": 12
+   },
+   "C": {
+    "rows": 20,
+    "rowCount": 15,
+    "seats": 180,
+    "maxSeatsPerRow": 12
+   },
+   "D": {
+    "rows": 20,
+    "rowCount": 14,
+    "seats": 168,
+    "maxSeatsPerRow": 12
+   },
+   "E": {
+    "rows": 23,
+    "rowCount": 13,
+    "seats": 156,
+    "maxSeatsPerRow": 12
+   },
+   "F": {
+    "rows": 23,
+    "rowCount": 12,
+    "seats": 144,
+    "maxSeatsPerRow": 12
+   },
+   "G": {
+    "rows": 23,
+    "rowCount": 12,
+    "seats": 144,
+    "maxSeatsPerRow": 12
+   },
+   "H": {
+    "rows": 23,
+    "rowCount": 11,
+    "seats": 132,
+    "maxSeatsPerRow": 12
+   },
+   "I": {
+    "rows": 23,
+    "rowCount": 11,
+    "seats": 66,
+    "maxSeatsPerRow": 6
+   }
+  },
+  "blockCount": 9,
+  "maxRows": 23,
+  "seats": 1350
+ },
+ "V1": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_v1.pdf",
+  "blocks": {
+   "A": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 138,
+    "maxSeatsPerRow": 15
+   },
+   "B": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 326,
+    "maxSeatsPerRow": 16
+   },
+   "C": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 352,
+    "maxSeatsPerRow": 16
+   },
+   "D": {
+    "rows": 22,
+    "rowCount": 22,
+    "seats": 312,
+    "maxSeatsPerRow": 16
+   },
+   "E": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 272,
+    "maxSeatsPerRow": 16
+   },
+   "F": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 306,
+    "maxSeatsPerRow": 18
+   },
+   "G": {
+    "rows": 17,
+    "rowCount": 17,
+    "seats": 330,
+    "maxSeatsPerRow": 20
+   },
+   "H": {
+    "rows": 16,
+    "rowCount": 16,
+    "seats": 310,
+    "maxSeatsPerRow": 20
+   },
+   "I": {
+    "rows": 15,
+    "rowCount": 15,
+    "seats": 290,
+    "maxSeatsPerRow": 20
+   },
+   "J": {
+    "rows": 13,
+    "rowCount": 13,
+    "seats": 250,
+    "maxSeatsPerRow": 20
+   },
+   "K": {
+    "rows": 12,
+    "rowCount": 12,
+    "seats": 230,
+    "maxSeatsPerRow": 20
+   },
+   "L": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 220,
+    "maxSeatsPerRow": 20
+   },
+   "M": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 220,
+    "maxSeatsPerRow": 20
+   },
+   "N": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 220,
+    "maxSeatsPerRow": 20
+   },
+   "O": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 176,
+    "maxSeatsPerRow": 16
+   },
+   "P": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 154,
+    "maxSeatsPerRow": 14
+   },
+   "Q": {
+    "rows": 11,
+    "rowCount": 11,
+    "seats": 188,
+    "maxSeatsPerRow": 18
+   },
+   "R": {
+    "rows": 10,
+    "rowCount": 10,
+    "seats": 190,
+    "maxSeatsPerRow": 20
+   },
+   "S": {
+    "rows": 9,
+    "rowCount": 9,
+    "seats": 170,
+    "maxSeatsPerRow": 20
+   },
+   "T": {
+    "rows": 8,
+    "rowCount": 9,
+    "seats": 165,
+    "maxSeatsPerRow": 20
+   },
+   "U": {
+    "rows": 7,
+    "rowCount": 8,
+    "seats": 147,
+    "maxSeatsPerRow": 20
+   },
+   "V": {
+    "rows": 6,
+    "rowCount": 6,
+    "seats": 120,
+    "maxSeatsPerRow": 20
+   }
+  },
+  "blockCount": 22,
+  "maxRows": 22,
+  "seats": 5086
+ },
+ "V2": {
+  "source": "https://www.suzukacircuit.jp/f1/ticket/images/seat/pdf/f1_v2.pdf",
+  "blocks": {
+   "H": {
+    "rows": 20,
+    "rowCount": 26,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "J": {
+    "rows": 20,
+    "rowCount": 26,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "A": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 294,
+    "maxSeatsPerRow": 19
+   },
+   "B": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 360,
+    "maxSeatsPerRow": 20
+   },
+   "C": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 300,
+    "maxSeatsPerRow": 20
+   },
+   "D": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 360,
+    "maxSeatsPerRow": 20
+   },
+   "E": {
+    "rows": 18,
+    "rowCount": 18,
+    "seats": 294,
+    "maxSeatsPerRow": 19
+   },
+   "F": {
+    "rows": 20,
+    "rowCount": 25,
+    "seats": 356,
+    "maxSeatsPerRow": 19
+   },
+   "G": {
+    "rows": 20,
+    "rowCount": 20,
+    "seats": 400,
+    "maxSeatsPerRow": 20
+   },
+   "I": {
+    "rows": 20,
+    "rowCount": 21,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "L": {
+    "rows": 20,
+    "rowCount": 26,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "N": {
+    "rows": 20,
+    "rowCount": 26,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "P": {
+    "rows": 20,
+    "rowCount": 26,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "R": {
+    "rows": 20,
+    "rowCount": 26,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "T": {
+    "rows": 20,
+    "rowCount": 25,
+    "seats": 368,
+    "maxSeatsPerRow": 20
+   },
+   "K": {
+    "rows": 20,
+    "rowCount": 20,
+    "seats": 400,
+    "maxSeatsPerRow": 20
+   },
+   "M": {
+    "rows": 20,
+    "rowCount": 21,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "O": {
+    "rows": 20,
+    "rowCount": 20,
+    "seats": 400,
+    "maxSeatsPerRow": 20
+   },
+   "Q": {
+    "rows": 20,
+    "rowCount": 21,
+    "seats": 376,
+    "maxSeatsPerRow": 20
+   },
+   "S": {
+    "rows": 20,
+    "rowCount": 20,
+    "seats": 400,
+    "maxSeatsPerRow": 20
+   },
+   "U": {
+    "rows": 20,
+    "rowCount": 21,
+    "seats": 188,
+    "maxSeatsPerRow": 11
+   }
+  },
+  "blockCount": 21,
+  "maxRows": 20,
+  "seats": 7504
+ }
+}
