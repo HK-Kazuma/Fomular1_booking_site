@@ -8,6 +8,7 @@
 //   rows              … 列の数
 //   rowStart[r]       … その列の1番席が始まる位置（原点から u 方向に何mか）
 //   rowSeats[r]       … その列の席数（実際のスタンドの形に合わせて列ごとに違う）
+//   block             … 公式の座席表のブロック名（"A"・"AA" など。公式に合わせたスタンドだけ。label は「Aブロック」）
 //   rowTops[r][k]     … その列の k 番目のブロック（blockSeats 席ごと）の段の上面の高さ
 //                       斜面に合わせて、列ごと・ブロックごとに決めてある
 
@@ -83,3 +84,6 @@ export function seatLabel(stand, section, row, seat) {
     text: `${stand.id} ${section.label} ${row + 1}列 ${seat + 1}番`,
   };
 }
+
+// 一覧・3Dのラベルに出すエリアの短い記号（公式のブロックは「Aブロック」→ A、それ以外は「エリア3」→ 3）
+export const areaCode = (section) => section.block ?? section.label.replace(/^エリア/, "");

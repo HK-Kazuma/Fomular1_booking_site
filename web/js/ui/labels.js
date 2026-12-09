@@ -1,7 +1,8 @@
 // 3D上のラベル（3D座標を毎フレーム画面座標に直して置く）
 //   場所を選ぶ手順（map）… スタンド名
-//   エリアを選ぶ手順（area）… 選んだスタンドのエリア番号
+//   エリアを選ぶ手順（area）… 選んだスタンドのエリア番号（公式のブロックに合わせたスタンドはブロックの記号）
 import * as THREE from "three";
+import { areaCode } from "../booking/seatGeometry.js";
 
 function makeLabel(root, text, className, onPick, onHover) {
   const el = document.createElement("button");
@@ -37,7 +38,7 @@ export function createLabels(world, stands, groundHeight, { onPick, onHover, onP
       const x = fp.reduce((a, p) => a + p[0], 0) / fp.length;
       const z = fp.reduce((a, p) => a + p[1], 0) / fp.length;
       const top = Math.max(...section.rowTops.flat());
-      const el = makeLabel(root, section.label.replace(/^エリア/, ""), "stand-label area-label",
+      const el = makeLabel(root, areaCode(section), "stand-label area-label",
         () => onPickSection(section.id), (on) => onHoverSection(on ? section.id : null));
       return { el, id: section.id, pos: new THREE.Vector3(x, top + 2, z) };
     });

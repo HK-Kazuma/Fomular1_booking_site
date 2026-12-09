@@ -1,6 +1,7 @@
 // 右パネルの中身（手順ごと）。HTML文字列を返すだけで、クリック処理は main.js が data-action で受ける
 import { DAYS, getState, priceFor, inCart, TICKET_TYPES, ticketPrice } from "../booking/store.js";
 import { isSold, availableInRow, availableInSection } from "../booking/availability.js";
+import { areaCode } from "../booking/seatGeometry.js";
 
 export const yen = (n) => n.toLocaleString("ja-JP");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -59,19 +60,23 @@ export function ticketPanel(stand, section, st) {
     ${st.ticketType ? "" : `<p class="tip">チケットを選ぶと、そのチケットで座る席を選べます。</p>`}`;
 }
 
+// エリアの呼び方：公式の座席表のブロックに合わせたスタンドは「ブロック」（pipeline/seats.py の official_blocks）
+const areaWord = (stand) => (stand.sections.some((s) => s.block) ? "ブロック" : "エリア");
+
 // 開いたチケットのカードの中身（手順ごと）
 function ticketBody(stand, section, st) {
+  const word = areaWord(stand);
   if (st.step === "area") {
     const items = stand.sections.map((s) => {
       const n = availableInSection(s);
       return `<li><button type="button" data-action="pick-section" data-section="${esc(s.id)}" ${n === 0 ? "disabled" : ""}>
-        <span class="stand-code">${esc(s.label.replace(/^エリア/, ""))}</span>
+        <span class="stand-code">${esc(areaCode(s))}</span>
         <span><strong>${esc(s.label)}</strong><br><span class="stand-desc">${s.rows}列　${n === 0 ? "売り切れ" : `空席 ${yen(n)}`}</span></span>
       </button></li>`;
     });
-    return `<h3 class="sub" style="margin-bottom:8px">エリアを選ぶ</h3>
+    return `<h3 class="sub" style="margin-bottom:8px">${word}を選ぶ</h3>
       <ul class="area-list">${items.join("")}</ul>
-      <p class="tip">上空から見ています。3Dのエリアか番号をクリックしても選べます。</p>`;
+      <p class="tip">上空から見ています。3Dの${word}か記号をクリックしても選べます。</p>`;
   }
   if (st.step === "stand") {
     const rows = [];
@@ -81,7 +86,7 @@ function ticketBody(stand, section, st) {
       rows.push(`<button type="button" data-action="pick-row" data-row="${r}" ${n === 0 ? "disabled" : ""}>
         <strong>${r + 1}列</strong><span>${n === 0 ? "売り切れ" : `空席 ${n}`}</span></button>`);
     }
-    return `<button class="btn-text back" type="button" data-action="back-to-area">エリアを選び直す</button>
+    return `<button class="btn-text back" type="button" data-action="back-to-area">${word}を選び直す</button>
       <h3 class="sub" style="margin-bottom:8px">${esc(section.label)}　列を選ぶ（上が後ろの列）</h3>
       <div class="row-list">${rows.join("")}</div>
       <p class="tip">後ろの列ほど高い位置から見下ろせます。3Dのスタンドの列をクリックしても選べます。</p>`;
