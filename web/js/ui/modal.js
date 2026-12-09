@@ -1,5 +1,5 @@
 // カート・予約確認・予約完了のダイアログ
-import { getState, cartTotal, DAYS } from "../booking/store.js";
+import { getState, cartTotal, DAYS, ticketLabel } from "../booking/store.js";
 import { yen } from "./panel.js";
 
 const modal = document.getElementById("modal");
@@ -24,7 +24,7 @@ function lines(sectionIndex, removable) {
     const { stand, section } = sectionIndex.get(c.sectionId);
     const day = DAYS.find((d) => d.id === c.day);
     return `<li>
-      <span class="seat-name">${stand.id} ${c.row + 1}列 ${c.seat + 1}番<small>${stand.name} ${section.label}　${day.label}</small></span>
+      <span class="seat-name">${stand.id} ${c.row + 1}列 ${c.seat + 1}番<small>${stand.name} ${section.label}　${ticketLabel(c.ticketType)}　${day.label}</small></span>
       <span class="price">¥${yen(c.price)}</span>
       ${removable ? `<button class="btn-text" type="button" data-action="remove" data-key="${c.key}">外す</button>` : "<span></span>"}
     </li>`;

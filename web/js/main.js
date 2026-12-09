@@ -14,7 +14,7 @@ import { createModels } from "./scene/models.js";
 import { createStats } from "./ui/stats.js";
 import { createRig } from "./camera/rig.js";
 import { createLabels } from "./ui/labels.js";
-import { mapPanel, areaPanel, standPanel, rowPanel, yen } from "./ui/panel.js";
+import { mapPanel, ticketPanel, yen } from "./ui/panel.js";
 import { openModal, closeModal, cartHtml, doneHtml } from "./ui/modal.js";
 import { setSeatSpec, getSeatSpec, seatPosition, eyePosition, sectionSize, seatLabel } from "./booking/seatGeometry.js";
 import { isSold, availableInSection } from "./booking/availability.js";
@@ -193,12 +193,17 @@ function paintScene() {
   });
 }
 
+const MOTION_REDUCED = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 function renderPanel() {
   const { st, stand, section } = current();
   if (st.step === "map") panel.innerHTML = mapPanel(data.stands);
-  else if (st.step === "area") panel.innerHTML = areaPanel(stand);
-  else if (st.step === "stand") panel.innerHTML = standPanel(stand, section);
-  else if (st.step === "row") panel.innerHTML = rowPanel(stand, section, st.row);
+  else if (["area", "stand", "row"].includes(st.step)) {
+    const keep = panel.querySelector(".ticket-body")?.scrollTop ?? 0;
+    panel.innerHTML = ticketPanel(stand, section, st);
+    const body = panel.querySelector(".ticket-body");
+    if (body) body.scrollTop = keep;
+  }
 }
 
 function renderHud() {
@@ -211,7 +216,7 @@ function renderHud() {
     `${stand.id}<span></span>${label.row}<span>列</span>${label.seat}<span>番</span>`;
   const added = store.inCart(section.id, st.row, st.seat);
   document.getElementById("hud-meta").textContent =
-    `¥${yen(store.priceFor(stand))}（${day.label}）${added ? "　カートに入っています" : ""}`;
+    `${store.ticketLabel(st.ticketType)}チケット　¥${yen(store.ticketPrice(stand))}（${day.label}）${added ? "　カートに入っています" : ""}`;
   document.querySelector(".hud-actions").innerHTML = added
     ? `<button class="btn" type="button" data-action="back-to-row">ほかの席も見る</button>
        <button class="btn btn-primary" type="button" data-action="open-cart">予約に進む</button>`
@@ -237,7 +242,7 @@ let viewed = null;
 function goHero() {
   closeModal();
   viewed = null;
-  store.update({ step: "hero", standId: null, sectionId: null, row: null, seat: null });
+  store.update({ step: "hero", ticketType: null, standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
   stands.hideSeatRows(null);
   labels.showSections(null);
@@ -249,7 +254,7 @@ function goMap({ fromHero = false } = {}) {
   closeModal();
   viewed = null;
   hover.sectionId = null;
-  store.update({ step: "map", standId: null, sectionId: null, row: null, seat: null });
+  store.update({ step: "map", ticketType: null, standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
   stands.hideSeatRows(null);
   labels.showSections(null);
@@ -277,7 +282,8 @@ function pickStand(standId) {
   seats.show(stand);
   stands.hideSeatRows(stand.id);
   labels.showSections(stand);
-  store.update({ step: "area", standId: stand.id, sectionId: null, row: null, seat: null });
+  const same = store.getState().standId === stand.id;   // 同じ場所の選び直しなら、選んだチケットは残す
+  store.update({ step: "area", standId: stand.id, ticketType: same ? store.getState().ticketType : null, sectionId: null, row: null, seat: null });
   const f = standFrame(stand);
   rig.flyToOrbit({
     target: f.target,
@@ -360,14 +366,49 @@ function pickRow(row) {
   showRow(section, row);
 }
 
+// チケットを選ぶ（カードが開き、その中でエリア → 列 → 席を選ぶ）
+function pickTicket(id) {
+  store.update({ ticketType: id });
+}
+
+// 席が決まったとき、パネルのチケットが席からの眺めの画面（HUD）の位置へ浮かんで飛ぶ
+function flyTicket(fromRect) {
+  const hud = document.querySelector(".hud-card");
+  if (!fromRect || !hud || MOTION_REDUCED()) return;
+  const to = hud.getBoundingClientRect();
+  if (!to.width) return;
+  const ghost = hud.cloneNode(true);
+  ghost.removeAttribute("id");
+  ghost.classList.add("ticket-fly");
+  Object.assign(ghost.style, { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, transformOrigin: "0 0" });
+  document.body.appendChild(ghost);
+  hud.classList.add("is-landing");
+  const k = fromRect.width / to.width;
+  const dx = fromRect.left - to.left, dy = fromRect.top - to.top;
+  const from = `translate(${dx}px, ${dy}px) scale(${k})`;
+  const lift = `translate(${dx * 0.7}px, ${dy * 0.7 - 70}px) scale(${(k + 1) / 2 * 1.04}) rotate(-3deg)`;
+  const anim = ghost.animate(
+    [
+      { transform: from, opacity: 0.95, offset: 0 },
+      { transform: lift, opacity: 1, offset: 0.35 },
+      { transform: "translate(0,0) scale(1)", opacity: 1, offset: 1 },
+    ],
+    { duration: 1000, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" },
+  );
+  const done = () => { hud.classList.remove("is-landing"); ghost.remove(); };
+  anim.finished.then(done, done);
+}
+
 function pickSeat(seat) {
   const { section } = current();
   const st = store.getState();
   if (isSold(section, st.row, seat)) return;
+  const fromRect = document.querySelector(".ticket.is-active")?.getBoundingClientRect();
   hover.seat = null;
   tooltip.hidden = true;
   viewed = null;
   store.update({ step: "seat", seat });
+  flyTicket(fromRect);
   const e = eyePosition(section, st.row, seat);
   const eye = new THREE.Vector3(e.x, e.y, e.z);
   // 一番近いコースの地点を見る
@@ -498,6 +539,7 @@ document.addEventListener("click", (e) => {
   if (a === "home") { e.preventDefault(); goHero(); }
   else if (a === "start") goMap({ fromHero: true });
   else if (a === "pick-stand") pickStand(el.dataset.stand);
+  else if (a === "pick-ticket") pickTicket(el.dataset.ticket);
   else if (a === "pick-section") pickArea(el.dataset.section);
   else if (a === "pick-row") pickRow(Number(el.dataset.row));
   else if (a === "pick-seat") pickSeat(Number(el.dataset.seat));
