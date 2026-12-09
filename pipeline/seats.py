@@ -19,6 +19,8 @@
 ブラウザ側（js/booking/seatGeometry.js）でも同じ式で計算する。
 [M1で書き直す予定のコンポーネント]
 """
+from pathlib import Path
+
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Polygon
@@ -218,9 +220,11 @@ def ground_plane(piece, P, u, v, terrain, step=2.0):
     return c
 
 
-def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False, planar=False, aisle=(0.0, 0.0)):
+def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False, planar=False, aisle=(0.0, 0.0),
+                  max_rows=None):
     """planar … 地面の細かい凹凸を拾わず、エリアの下の地面に当てはめた平面に沿って段を置く（列が一直線につながる）
-    aisle  … 列の左の端・右の端（コースを向いて）に空ける階段の幅(m)。席はその内側に並べる"""
+    aisle  … 列の左の端・右の端（コースを向いて）に空ける階段の幅(m)。席はその内側に並べる
+    max_rows … 列数の上限（公式の座席表の最大列数。None なら MAX_ROWS）"""
     spec_pitch, depth_row = C.SEAT_PITCH, C.ROW_DEPTH
     v = away / np.linalg.norm(away)
     facing = -v
@@ -230,7 +234,7 @@ def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False, 
     umin, umax, vmin, vmax = uu.min(), uu.max(), vv.min(), vv.max()
     origin2 = P + u * umin + v * vmin
 
-    rows = int(np.clip((vmax - vmin) // depth_row, 1, C.MAX_ROWS))
+    rows = int(np.clip((vmax - vmin) // depth_row, 1, min(C.MAX_ROWS, max_rows) if max_rows else C.MAX_ROWS))
     block_w = C.BLOCK_SEATS * spec_pitch
     row_start, row_seats, row_tops = [], [], []
     front = np.linspace(origin2, origin2 + u * (umax - umin), 10)
@@ -351,6 +355,25 @@ UPPER_STEPS, UPPER_STEP_RISE = 6, 0.2    # 張り出しの段の数（奥行き�
 UPPER_DECK = UPPER_STEP_RISE + UPPER_SLAB
 
 
+# 公式の座席表（pipeline/official/seat_charts.json。official_charts.py が公式PDFから作る）の最大列数で、列数に上限をかける。
+# 公式のスタンドの名前 ← このリポジトリのスタンドの名前（OSM の名前の付け方が違う所）。公式の席に無いもの（L・N）は上限なし
+OFFICIAL_STAND = {"D1〜D4": "D", "D5": "D"}
+# 上限をかけないスタンド：B1・B2 は model_b_stand.py の2階席の張り出し（B1 の後ろの列の上へ 4.8m）が B1 の列の並びに合わせてある。
+# B1 の列数を公式の9列まで減らすと張り出しの位置がずれるので、先に model_b_stand.py の方を直す
+OFFICIAL_ROWS_SKIP = {"B1", "B2"}
+
+
+def official_max_rows(skip=OFFICIAL_ROWS_SKIP):
+    """このリポジトリのスタンドの名前 → 公式の座席表の最大列数。公式のデータが無い・上限をかけないスタンドは入らない"""
+    import json
+    path = Path(__file__).resolve().parent / "official" / "seat_charts.json"
+    if not path.exists():
+        return {}
+    charts = json.loads(path.read_text(encoding="utf-8"))
+    return {name: charts[OFFICIAL_STAND.get(name, name)]["maxRows"] for name in
+            [*charts, *OFFICIAL_STAND] if OFFICIAL_STAND.get(name, name) in charts and name not in skip}
+
+
 def raise_upper_tier(upper, lower, overhang):
     """2階席（upper）の段を、1階席（lower）の張り出しの下になる列より上へ持ち上げる。
     最前列の段 = 張り出しの下の1階席の段の一番高い所 + 天井までの高さ + 床の厚さ + 通路からの段差。
@@ -377,7 +400,9 @@ def raise_upper_tier(upper, lower, overhang):
     return deck
 
 
-def build_stands(stand_polys, track_pts, terrain):
+def build_stands(stand_polys, track_pts, terrain, row_caps=None):
+    """row_caps … スタンドの名前 → 列数の上限（official_max_rows()）。None なら上限なし（これまでと同じ）"""
+    row_caps = row_caps or {}
     tangents, lefts = _tangents(track_pts)
     out = []
     for name in sorted(stand_polys, key=lambda n: (n[0], n)):
@@ -402,7 +427,8 @@ def build_stands(stand_polys, track_pts, terrain):
             # 最初のエリアは右の端（スタンドの端）にも階段。階段を取ると小さすぎるエリアは、階段を減らして残す（形を変えない）
             tries = [(w, w), (w, 0.0), (0.0, 0.0)] if not sections else [(w, 0.0), (0.0, 0.0)]
             for aisle in dict.fromkeys(tries):
-                f = section_frame(piece, P, away, terrain, min_rise, hillside, planar=name in FOLLOW_EDGE, aisle=aisle)
+                f = section_frame(piece, P, away, terrain, min_rise, hillside, planar=name in FOLLOW_EDGE, aisle=aisle,
+                                  max_rows=row_caps.get(name))
                 if not small(f):
                     break
             if small(f):
@@ -425,14 +451,17 @@ def build_stands(stand_polys, track_pts, terrain):
 
 def main():
     """stands.json だけを作り直す（席の並べ方を変えたとき。build.py と同じ手順で、地形・コースなどは書き換えない）。
-      python seats.py"""
+      python seats.py                  これまで通り（OSM の輪郭に入るだけ列を並べる）
+      python seats.py --official-rows  列数に公式の座席表の最大列数の上限をかける（B1・B2 以外）"""
     import json
+    import sys
 
     import features
     import terrain as T
     osm = features.load_osm()
     line, _ = features.track_centerline(osm)
-    stand_list = build_stands(features.stands(osm), line, T.Terrain())
+    caps = official_max_rows() if "--official-rows" in sys.argv else None
+    stand_list = build_stands(features.stands(osm), line, T.Terrain(), caps)
     corners = features.named_corners(osm)
     for st in stand_list:
         st["corner"] = features.nearest_corner(corners, *st["center"])

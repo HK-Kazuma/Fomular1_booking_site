@@ -1,0 +1,16 @@
+{
+  "_about": "鈴鹿サーキット公式の数値。出典を各項目に付けた。標高は公式コースガイド（2026年11月版）の標高グラフを目で読んだ概算で、公式の数値表ではない。",
+  "racingCourse": {"lengthM4Wheel": 5807, "lengthM2Wheel": 5821, "widthM": [10, 16], "pitBoxes": 48, "pitBoxAreaM2": 109,
+                   "corners4Wheel": 18, "corners2Wheel": 20,
+                   "source": "https://www.suzukacircuit.jp/eng/course_s"},
+  "sectorsM": {"sector1": 1658, "sector2": 936, "sector3": 2130, "sector4": 1084,
+               "note": "区間3・4は四輪コースの距離", "source": "https://www.suzukacircuit.jp/eng/course_s/pdf/suzuka_courseguide.pdf"},
+  "elevationApprox": {"startM": 30, "lowM": 18, "lowAtKm": 0.5, "highM": 58, "highAtKm": 3.0, "rangeM": 40,
+                      "note": "コースガイドの標高グラフの読み取り（概算）。リポジトリは国土地理院の標高タイルから作っているので、全周の標高を並べて比べると確認できる",
+                      "source": "https://www.suzukacircuit.jp/eng/course_s/pdf/suzuka_courseguide.pdf"},
+  "grandstand2009": {"seats": 12830, "wheelchairSeats": 59, "vipSuiteHeightFromCourseM": 28, "leaderTowerHeightM": 27.5,
+                     "pitBuildingFloors": 3, "largeScreensOnPitBuilding": 3,
+                     "note": "2009年の改修時の公式資料。VIPスイートの高さは現行の公式ページでは「地上25m超」",
+                     "source": "https://www.honda-ml.co.jp/newsrelease/suzuka/2009/04/09kai_090409v.pdf"},
+  "notPublished": ["スタンドの高さ・1段の高さ・列の奥行き・目の高さ", "屋根・柵・金網の寸法", "多くの席の座席総数（座席表を足して数える）", "トイレの数"]
+}
