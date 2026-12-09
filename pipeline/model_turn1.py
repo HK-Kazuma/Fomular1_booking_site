@@ -2,14 +2,18 @@
 
   python model_turn1.py   # → web/assets/models/turn1.glb、models.json に登録
 
-航空写真・写真から（中心線の点 90〜240。コーナーの外側が横の距離の ＋。内側は 202 まで）：
+航空写真・写真から（中心線の点 90〜240。コーナーの外側が横の距離の ＋。内側は 104〜202。
+その手前の内側はピット出口のレーンの合流で、model_pit_exit.py（芝生）・model_pit_infield.py（看板の壁・駐車場）が描く）：
   外側 … コースの縁に赤白の縁石、その外に緑に塗った舗装（約3.5m）、アスファルトの逃げ場（最大約15m）、その先は砂（ダート）。
          壁（OSM の壁の位置）の前に白いタイヤを積んだ壁、壁の上に金網（黒い支柱）。コーナーの前後は芝生
   B 席の前（写真から） … 金網の裏にアスファルトの通路、芝生の斜面（電柱と電線）、青緑の手すりを載せたコンクリートの壁、
          コンクリートの歩道、1階席（B1）の最前列の前に青緑の板の柵（2階席の前は model_b_stand.py）
-  C 席の前 … 砂の終わり（点 178）から先は、コースの縁から金網まで広い芝生（航空写真の金網の影の線まで）。
-         金網の裏に通路（B 席の前から続く）、スタンドの前に緑の低い柵。通路にスピーカーの柱
-  内側 … コースの縁に黄と黒の縞、芝生、看板つきの壁と金網、管理用の道。
+  C 席の前 … C 席の始まり（点 156）から先は、コースの縁から金網まで広い芝生（C 席からの写真。航空写真の金網の影の線まで）。
+         金網の裏に通路（B 席の前から続く）、スタンドの前に緑の低い柵。通路にスピーカーの柱。
+         スタンドの北の端の斜めの所の前も芝生（C_NORTH。点 240 から先は model_d_stand_front.py）
+  内側 … コースの縁に黄と黒の縞、芝生、看板つきの壁と金網、管理用の道。点 178〜228（C 席から見える所）の壁は
+         看板ではなくコース側に赤・白・緑の帯（C 席からの写真。D 席の前の壁に続く）。
+         壁の裏（点 202〜262）は道と、池の岸（model_paddock.py の BASIN）までの芝生。
          その内側は池（航空写真の水の色から形を取った）と、まわりの土手・葦・草むら・植え込み。芝生に立てる看板
   池のまわり（B 席からの写真） … 北西の駐車場（航空写真の白線から区画を描き、列に車を並べる）、
          南西の舗装の広場（トラック・コンテナ・事務所の箱）、大きな画面、スピーカーの柱、池の南の芝生に黄色い箱
@@ -38,7 +42,10 @@ from model_stand_front import LIFT, WALL_T, Strip, chain_link_png, wall_and_fenc
 MODEL_ID = "turn1"
 NAME = "1・2コーナー（池・芝生・砂・縁石）"
 FROM, TO = 90, 240
-IN_TO = 202                 # 内側（池の側）を描く範囲の終わり。この先は外側（C 席の前）だけ
+IN_FROM = 104               # 内側（池の側）を描く範囲の始め。その手前はピット出口のレーンの合流（model_pit_infield.py・model_pit_exit.py）
+IN_TO = 228                 # 内側（池の側）の芝生・壁・道を描く範囲の終わり。この先は model_d_stand_front.py
+IN_LAND = 202               # 内側の土地（池・駐車場）の形はここまで（この先の壁の裏はパドック・ピット出口の内側のモデル）
+BELT_FROM = 178             # 内側の壁：ここから先は看板ではなく、コース側に赤・白・緑の帯（C 席からの写真。D 席の前の壁に続く）
 
 # 壁の位置（中心線から。点の番号 → 横の距離 m）。OSM の壁と航空写真から。間は直線で補う
 OUTER_WALL = [(90, 15.5), (108, 15.5), (114, 22), (118, 32.5), (126, 32), (130, 33.5), (134, 35.5), (138, 38.5),
@@ -46,9 +53,10 @@ OUTER_WALL = [(90, 15.5), (108, 15.5), (114, 22), (118, 32.5), (126, 32), (130, 
               (174, 34.3), (177, 37.6), (180, 40.7), (183, 43.8), (186, 46.9), (189, 50), (192, 53.2), (195, 56.3),
               (198, 57), (210, 57.5), (222, 57.5), (226, 56.5), (228, 54.5), (230, 49.5), (232, 46), (234, 39),
               (236, 31.5), (238, 26), (240, 23.5)]   # 195 から先は OSM に無いので、航空写真の金網の影の線から
-INNER_WALL = [(90, 16), (110, 16), (114, 15), (118, 14), (122, 13.2), (126, 12.8), (130, 12.5), (134, 11.8),
+INNER_WALL = [(90, 17.5), (104, 17.5), (110, 16), (114, 15), (118, 14), (122, 13.2), (126, 12.8), (130, 12.5), (134, 11.8),
               (138, 11.3), (142, 13.5), (146, 19), (150, 25), (154, 27), (162, 27), (166, 25.5), (170, 22),
-              (174, 18), (178, 15.5), (182, 14.5), (202, 14.5)]
+              (174, 18), (178, 15.5), (182, 14.5), (202, 14.5), (210, 14.8), (214, 15.5), (218, 16.5), (220, 17.5),
+              (222, 19), (224, 21), (226, 23.5), (228, 26.5)]   # 202 から先は航空写真の白い壁の線から
 PAINT = (118, 178)          # 外側の緑の舗装（この間は砂、前後は芝生）
 PAINT_W = 3.5
 # 緑の舗装の外のアスファルトの逃げ場の幅（点の番号 → m。航空写真の濃い灰色。その先が砂）
@@ -60,7 +68,7 @@ KERB_OUT = (100, 186)       # 外側の赤白の縁石
 STRIPE_IN = (106, 176)      # 内側の黄と黒の縞
 KERB_W, STRIPE_W = 1.2, 0.9
 ROAD_W = 5.0                # 内側の管理用の道
-LAWN = 178                  # 外側：ここから先は砂ではなく芝生（C 席の前）
+LAWN = 156                  # 外側：ここから先は砂ではなく芝生（C 席の前。C 席からの写真）
 PATH = (128, 240)           # 外側の金網の裏の通路（B 席の前から C 席の前まで）
 PATH_W = [(128, 3.5), (164, 3.5), (172, 5.0), (240, 5.0)]   # 通路の幅（点の番号 → m）
 C_LOW_H = 1.2               # C 席の前の低い柵の高さ
@@ -83,6 +91,9 @@ COLORS = {
     "water": ("#4c6b68", 0.0, 0.25),
     "yellow": ("#f2c300", 0.0, 0.8),
     "black": ("#1c1f22", 0.0, 0.8),
+    "belt_red": ("#c42a36", 0.0, 0.75),       # 内側の壁のコース側の帯（model_d_stand_front.py と同じ色）
+    "belt_white": ("#eeeeea", 0.0, 0.75),
+    "belt_green": ("#1f8f5a", 0.0, 0.75),
     "kerb_red": ("#c8102e", 0.0, 0.7),
     "kerb_white": ("#f2f2ef", 0.0, 0.7),
     "tyre": ("#e4e6e4", 0.0, 0.9),
@@ -690,6 +701,50 @@ def stand_panels(B, stand, spec, height=1.0, every=2.0):
         bar(B, "teal", pa, pb, top, top, 0.05, height * 0.55, 0.03)
 
 
+C_NORTH = [(668, 312), (706, 318), (706, 351), (692, 352), (670, 355), (652, 347), (652, 326)]
+# C 席の北の端の前（コースの外側の芝生と C 席の間。外形は航空写真から、C 席の裏の道の手前まで）。
+# 点 240（C_SPLIT）の横断線より手前はこのモデル、先は model_d_stand_front.py が、それぞれ描いた所と C 席の区画を除いて芝生で埋める
+C_SPLIT = 240
+
+
+def c_north_fill(strip, j_split, drawn, before):
+    """C_NORTH のうち、点 j_split の横断線より手前（before）か先で、drawn と C 席の区画を除いた所"""
+    stands = json.loads((C.OUT / "stands.json").read_text(encoding="utf-8"))
+    secs = [Polygon([(q[0], q[-1]) for q in sec["footprint"]]).buffer(0.3)
+            for s in stands if s["id"] == "C" for sec in s["sections"] if sec.get("footprint")]
+    p, d = strip.p[j_split], strip.side[j_split]
+    t = strip.p[min(j_split + 1, len(strip.p) - 1)] - strip.p[max(j_split - 1, 0)]
+    t = t / np.linalg.norm(t) * (-1.0 if before else 1.0)
+    half_plane = Polygon([p - d * 200, p + d * 200, p + d * 200 + t * 200, p - d * 200 + t * 200])
+    gap = Polygon(C_NORTH).intersection(half_plane).difference(unary_union([drawn, *secs]))
+    return unary_union([g for g in getattr(gap, "geoms", [gap]) if g.area > 2.0])
+
+
+BEHIND_W = 30.0             # 内側の壁の裏を描く範囲（壁からの距離。その先は池の岸）
+BEHIND_ROAD = (0.8, 6.5)    # 壁の裏の道（壁からの距離。航空写真の濃い灰色の帯）
+
+
+def behind_wall(strip, half, inner, j_land, j_in, infield):
+    """内側の壁（D 席の前の壁の斜めの所 CORNER_BARRIER と、このモデルの壁の点 IN_LAND〜IN_TO）の裏から、
+    池の岸（model_paddock.py の BASIN）・ピット出口の内側のモデルまでの土地。{"road", "grass", "all"}"""
+    from model_d_stand_front import CORNER_BARRIER
+    from model_paddock import BASIN
+    line = LineString([*CORNER_BARRIER[::-1], *strip.at(-inner)[j_land:j_in][::-1]])   # 西 → 東 → 南東
+    side = lambda d: line.buffer(d, single_sided=True, cap_style="flat")
+    models = json.loads((C.OUT / "models" / "models.json").read_text(encoding="utf-8"))["models"]
+    others = [Polygon(m["replacesFence"]).buffer(0) for m in models
+              if m["id"] == "pit-infield" and m.get("replacesFence")]   # 壁のコース側は片側の buffer で除く
+    drawn = Polygon([*strip.at(-half)[j_land:j_in + 1],
+                     *strip.at(-(inner + 0.8 + ROAD_W))[j_land:j_in + 1][::-1]]).buffer(0)    # このモデルの壁の前後の帯
+    taken = unary_union([Polygon(BASIN).buffer(0), infield, drawn, *others])
+    if side(5.0).intersection(taken).area > side(-5.0).intersection(taken).area:   # 池の側（左）でなければ逆向き
+        line = LineString(line.coords[::-1])
+    allp = side(BEHIND_W).difference(taken).difference(line.buffer(WALL_T / 2))
+    allp = unary_union([g for g in getattr(allp, "geoms", [allp]) if g.area > 4.0 and g.distance(line) < 1.0])
+    road = side(BEHIND_ROAD[1]).difference(side(BEHIND_ROAD[0])).intersection(allp)
+    return {"road": road, "grass": allp.difference(road), "all": allp}
+
+
 def stand_front(strip, ids, far=120.0):
     """点ごとに、横（＋の側）へ進んで最初に当たるスタンド（ids）の区画までの距離。当たらなければ inf"""
     stands = json.loads((C.OUT / "stands.json").read_text(encoding="utf-8"))
@@ -731,8 +786,8 @@ def build():
     layered(B, strip, ground, [
         (half, l_paint, np.where(paint, "paint", "grass")),
         (l_paint, l_run, np.where(has_run, "road", None)),
-        (l_run, l_tyre, np.where(paint, "dirt", "grass")),
-        (l_tyre, outer - WALL_T / 2, np.where(tyres, "dirt", np.where(lawn, "grass", "concrete"))),
+        (l_run, l_tyre, np.where(paint & ~lawn, "dirt", "grass")),
+        (l_tyre, outer - WALL_T / 2, np.where(tyres & ~lawn, "dirt", np.where(lawn, "grass", "concrete"))),
     ])
     # B 席・C 席の前：金網の裏の通路 → 芝生 →（B 席）壁と歩道 → スタンド（スタンドの無い所は芝生を少しだけ）
     b_front = np.where((st >= PATH[0]) & (st < 168), stand_front(strip, ["B1", "B2"]), np.inf)
@@ -751,7 +806,7 @@ def build():
     ])
     # 内側：芝生 → 壁の前のコンクリート → 壁の後ろの土 → 管理用の道（IN_TO まで）
     n_in = -(inner - WALL_T / 2)
-    in_ok = st[:-1] < IN_TO
+    in_ok = (st[:-1] >= IN_FROM) & (st[:-1] < IN_TO)
     layered(B, strip, ground, [
         (-half, n_in + 1.0, np.where(in_ok, "grass", None)),
         (n_in + 1.0, n_in, np.where(in_ok, "concrete", None)),
@@ -765,9 +820,15 @@ def build():
 
     # 壁と金網（外側は順に、内側は逆向きに並べて、コースが線の右に来るようにする）
     wall_and_fence(B, Bmesh, strip.at(outer), ground, cells_track=None, cells_back=None, post_every=6.5)
-    j_in = jj(IN_TO)
-    wall_and_fence(B, Bmesh, strip.at(-inner)[:j_in + 1][::-1], ground, cells_track=[signs.GARAGE_CELLS[3], signs.GARAGE_CELLS[11]], cells_back=None,
+    j_in, j_from = jj(IN_TO), jj(IN_FROM)
+    j_belt = jj(BELT_FROM)
+    wall_and_fence(B, Bmesh, strip.at(-inner)[j_from:j_belt + 1][::-1], ground, cells_track=[signs.GARAGE_CELLS[3], signs.GARAGE_CELLS[11]], cells_back=None,
                    post_every=6.5)
+    # 看板の無い壁（C 席から見える所）：D 席の前の壁の始まり（CORNER_BARRIER の最初の点）につなぐ
+    from model_d_stand_front import CORNER_BARRIER, belts
+    belt_line = LineString([CORNER_BARRIER[0], *strip.at(-inner)[j_belt:j_in][::-1]])
+    wall_and_fence(B, Bmesh, list(belt_line.coords), ground, cells_track=None, cells_back=None, post_every=6.5)
+    belts(B, belt_line, ground, 0.0, belt_line.length)
     tyre_wall(B, strip, ground, l_tyre, jj(TYRES[0]), jj(TYRES[1]))
     # C 席の前の低い柵（通路のスタンドの側。スタンドのある所だけ）。B 席の前は歩道の端の壁と手すり
     has_c = np.isfinite(c_front) & (st >= 168) & (st <= PATH[1])
@@ -792,7 +853,8 @@ def build():
 
     # 内側の池・土手・草むら・植え込み（管理用の道の内側）
     road_out = strip.at(-(inner + 0.8 + ROAD_W))
-    infield = Polygon(road_out[3:j_in - 2]).buffer(0)
+    # 内側の土地の形は点 93 から（駐車場の北の端の線。壁・芝生の帯を描くのは IN_FROM から）
+    infield = Polygon(road_out[3:jj(IN_LAND) - 2]).buffer(0)
     ortho = Ortho()
     pond, parking, scrub, grass, dark = infield_cover(ortho, infield)
     bank = pond.buffer(3.0).difference(pond).intersection(infield).difference(parking)
@@ -839,14 +901,26 @@ def build():
         fwd = np.array([-strip.side[j][1], strip.side[j][0]])
         stand_board(B, c, fwd, -strip.side[j], ground, cell)
 
+    # C 席の北の端の前（スタンドの斜めの端とコースの外の芝生の間）
+    j0 = jj(220)
+    lat_end = np.where(has_b, b_front - 0.05, grass_to + 0.1)
+    drawn_out = Polygon([*strip.at(half)[j0:], *strip.at(np.maximum(lat_end, path_out))[j0:][::-1]]).buffer(0)
+    c_north = c_north_fill(strip, jj(C_SPLIT), drawn_out, before=True)
+    drape(B, "grass", c_north, ground)
+
+    # 内側の壁の裏（点 202〜262。C 席から見える所）：壁の裏の道と、池の岸（model_paddock.py の BASIN）までの芝生
+    behind = behind_wall(strip, half, inner, jj(IN_LAND), j_in, infield)
+    drape(B, "road", behind["road"], ground)
+    drape(B, "grass", behind["grass"], ground)
+
     # 自動の金網・壁・道路・縁石を隠す範囲：コースに沿った帯（外は通路の少し先、内は管理用の道の先）と、
-    # 内側の土地（駐車場も。駐車場の路面はこのモデルが描く）をあわせた形。IN_TO の先は外側だけ（コースの縁から）
+    # 内側の土地（駐車場も。駐車場の路面はこのモデルが描く）・壁の裏をあわせた形。IN_TO の先は外側だけ（コースの縁から）
     ring_out = np.where(st >= 172, np.maximum(58.0, np.minimum(outer + 8.0, c_front)),
                         np.where(st >= PATH[0], np.maximum(outer + 4.0, np.where(has_b, b_front - 0.3, path_out + 2.3)), outer + 4.0))
-    ring_in = np.where(st <= IN_TO, -(inner + 0.8 + ROAD_W + 3.0), half + 1.5)
+    ring_in = np.where((st >= IN_FROM) & (st <= IN_TO), -(inner + 0.8 + ROAD_W + 3.0), half + 1.5)
     a, b = 2, len(idx) - 3
     band_poly = Polygon([*strip.at(ring_out)[a:b], *strip.at(ring_in)[a:b][::-1]]).buffer(0)
-    area = unary_union([band_poly, infield.buffer(3.0)])
+    area = unary_union([band_poly, infield.buffer(3.0), behind["all"].buffer(0.5), c_north.buffer(0.5)])
     area = max(getattr(area, "geoms", [area]), key=lambda p: p.area)
     ring = list(Polygon(area.exterior).simplify(0.5).exterior.coords)[:-1]
 

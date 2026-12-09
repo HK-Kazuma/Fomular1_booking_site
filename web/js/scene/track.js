@@ -221,8 +221,9 @@ function pitLane(pit, points, sides, widths) {
   const group = new THREE.Group();
   const pp = pit.points;
   const ps = sideVectors(pp, false);
-  const half = pit.width / 2;
-  const road = new THREE.Mesh(ribbon(pp, ps, false, () => half, () => -half, 0.08), ASPHALT);
+  // 幅は点ごと（出口は狭い）。古いデータ（widths が無い）は全部 width
+  const halfOf = (j) => (pit.widths?.[j] ?? pit.width) / 2;
+  const road = new THREE.Mesh(ribbon(pp, ps, false, halfOf, (j) => -halfOf(j), 0.08), ASPHALT);
   road.receiveShadow = true;
   group.add(road);
 
@@ -241,16 +242,16 @@ function pitLane(pit, points, sides, widths) {
   };
   const trackDist = lineDistance(points, true);
   const lineAt = (j, sign) => {
-    const lat = sign * (half - 0.35);
+    const lat = sign * (halfOf(j) - 0.35);
     return [pp[j][0] + ps[j][0] * lat, pp[j][2] + ps[j][1] * lat];
   };
   const dist = pp.map((_, j) => ({ 1: trackDist(...lineAt(j, 1)), [-1]: trackDist(...lineAt(j, -1)) }));
   const inner = dist.map((d) => (d[1] < d[-1] ? 1 : -1));
   const halfAt = pp.map((p) => trackHalf(p[0], p[2]));
   for (const sign of [1, -1]) {
-    const edge = () => sign * (half - 0.25);
+    const edge = (j) => sign * (halfOf(j) - 0.25);
     const draw = pp.map((_, j) => inner[j] === sign || dist[j][sign] > halfAt[j] - 0.3);
-    group.add(ribbonRuns(pp, ps, runsOf(draw, false), edge, () => edge() - sign * 0.2, 0.12, PAINT));
+    group.add(ribbonRuns(pp, ps, runsOf(draw, false), edge, (j) => edge(j) - sign * 0.2, 0.12, PAINT));
   }
 
   // 出口の合流の破線：コースに接する所（後ろ半分）で、コース側の線の 0.7m 内側に 3m おき
@@ -265,7 +266,7 @@ function pitLane(pit, points, sides, widths) {
       if (!touching || !on) continue;
       const f0 = t / L, f1 = Math.min(1, (t + 1) / L);
       const sgn = inner[j];
-      const lat0 = sgn * (half - 1.05), lat1 = lat0 - sgn * 0.15;
+      const lat0 = sgn * (halfOf(j) - 1.05), lat1 = lat0 - sgn * 0.15;
       const P = (f, lat) => [a[0] + (b[0] - a[0]) * f + ps[j][0] * lat, a[1] + (b[1] - a[1]) * f + 0.12, a[2] + (b[2] - a[2]) * f + ps[j][1] * lat];
       dashes.push(...P(f0, lat0), ...P(f0, lat1), ...P(f1, lat1), ...P(f0, lat0), ...P(f1, lat1), ...P(f1, lat0));
     }
@@ -290,7 +291,7 @@ function pitLane(pit, points, sides, widths) {
       if (Math.abs(l) < Math.abs(lat) || (Math.abs(l) === Math.abs(lat) && k < at)) { lat = l; at = k; }
     });
     if (!Number.isFinite(lat) || Math.abs(lat) > 40) return null;
-    return { sign: Math.sign(lat), gap: Math.abs(lat) - widths[i] / 2 - half, lat };
+    return { sign: Math.sign(lat), gap: Math.abs(lat) - widths[i] / 2 - halfOf(at), lat };
   };
   const gaps = points.map((_, i) => gapAt(i));
   for (let i = 0; i < n; i++) {

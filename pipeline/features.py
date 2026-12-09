@@ -230,11 +230,48 @@ def _pit_way(osm):
     return None
 
 
-def pit_lane(osm):
-    """ピットレーンの中心線（4m間隔）。コースと同じように折れ線の角をならす（両端は動かさない）。"""
+# ピット出口（航空写真・A 席からの写真から）。OSM の Pit Lane は出口の手前（コースの点 57 あたり）からコースに重なって
+# 引かれているが、実際はコースの縁から約 8m の芝生をはさんで幅 6m のレーンが点 96 まで続き、芝生の先（点 96〜101）で合流する。
+# (コースの点, レーンの中心の横の距離 m（track.js と同じ左右。ピットの側が −）, レーンの幅 m)。間は直線で補う。
+# 最初の点は OSM の線からの続き（横の距離はそこでの OSM の線に合わせる）
+PIT_EXIT = [(44, None, None), (56, -12.6, 9.0), (62, -17.8, 6.5), (66, -18.6, 6.0), (95, -18.6, 6.0), (97, -16.6, 6.0),
+            (99, -13.0, 6.0), (101, -9.0, 6.0), (103, -6.4, 6.0)]
+
+
+def _track_sides(line):
+    n = len(line)
+    t = line[(np.arange(n) + 1) % n] - line[(np.arange(n) - 1) % n]
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    return np.c_[t[:, 1], -t[:, 0]]                  # track.js・model_stand_front.Strip と同じ左右の向き
+
+
+def pit_exit(pit, width, line):
+    """ピット出口を PIT_EXIT の形に置き直す。返り値：中心線（4m間隔）と点ごとの幅"""
+    side = _track_sides(line)
+    s0 = PIT_EXIT[0][0]
+    j = int(np.argmin(np.linalg.norm(pit - line[s0], axis=1)))        # 出口の置き直しを始める OSM の点
+    lat0 = float((pit[j] - line[s0]) @ side[s0])
+    table = [(s, lat0 if lat is None else lat, width if w is None else w) for s, lat, w in PIT_EXIT]
+    st, lat, wid = (np.array(c, dtype=np.float64) for c in zip(*table))
+    idx = np.arange(st[0], st[-1] + 1)
+    lat_i, wid_i = np.interp(idx, st, lat), np.interp(idx, st, wid)
+    ii = idx.astype(int)
+    tail = line[ii] + side[ii] * lat_i[:, None]
+    pts = np.vstack([pit[:j], tail])
+    widths = np.r_[np.full(j, width), wid_i]
+    # 4m間隔に置き直す（幅も道のりで補う）
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+    s = np.r_[np.arange(0, d[-1], 4.0), d[-1]]
+    out = np.c_[np.interp(s, d, pts[:, 0]), np.interp(s, d, pts[:, 1])]
+    return out, np.interp(s, d, widths)
+
+
+def pit_lane(osm, line=None, width=None):
+    """ピットレーンの中心線（4m間隔）と点ごとの幅。コースと同じように折れ線の角をならす（両端は動かさない）。
+    line（コースの中心線）を渡すと、出口を航空写真の形（PIT_EXIT）に置き直す。渡さなければ幅は None"""
     w = _pit_way(osm)
     if w is None:
-        return None
+        return None, None
     pts = np.array([to_local(*osm["nodes"][r]) for r in w["nodes"] if r in osm["nodes"]])
     dense = resample(pts, 1.0)
     k = int(3 * C.TRACK_SMOOTH)
@@ -244,7 +281,10 @@ def pit_lane(osm):
     wts = np.exp(-0.5 * (x / C.TRACK_SMOOTH) ** 2)
     wts /= wts.sum()
     sm = np.c_[np.convolve(pad[:, 0], wts, "valid"), np.convolve(pad[:, 1], wts, "valid")]
-    return resample(np.vstack([sm, dense[-1:]]), 4.0)
+    pit = resample(np.vstack([sm, dense[-1:]]), 4.0)
+    if line is None:
+        return pit, None
+    return pit_exit(pit, width if width is not None else pit_width(osm), line)
 
 
 def pit_width(osm):

@@ -426,7 +426,8 @@ function fenceOffsets(data, struct) {
     side.push([tz / L, -tx / L]); // track.js と同じ左右の向き
   }
   const pitPts = data.scene.pit?.points ?? [];
-  const pitHalf = (data.scene.pit?.width ?? 0) / 2;
+  const pitHalf = (data.scene.pit?.width ?? 0) / 2;                                    // 一番広い所（道にかかるかの目安）
+  const pitHalfAt = (k) => (data.scene.pit?.widths?.[k] ?? data.scene.pit?.width ?? 0) / 2;   // 点ごと（出口は狭い）
   // 近くの点だけを調べるための格子
   const trackGrid = pointGrid(pts, 16), pitGrid = pointGrid(pitPts, 16);
   const maxHalf = Math.max(...W) / 2;
@@ -520,8 +521,9 @@ function fenceOffsets(data, struct) {
       let o = NaN;
       if (pitSide === s) {
         pit[s][i] = 1;
-        const gap = Math.abs(pitLat) - half - pitHalf;
-        if (gap >= 1.2) o = half + gap / 2;
+        // ピットウォールはコースとピットレーンのすき間（1.2〜4.5m）に。出口のレーンのように芝生を広くはさむ所には無い
+        const gap = Math.abs(pitLat) - half - pitHalfAt(pitAt);
+        if (gap >= 1.2 && gap < 4.5) o = half + gap / 2;
       } else if (standD[s] < 100) {
         o = Math.max(half + 3, standD[s] - 4);
         const wl = wallLateral(px, pz, fx, fz, sx * s, sz * s, half + 0.8, Math.min(standD[s] - 2, 40));

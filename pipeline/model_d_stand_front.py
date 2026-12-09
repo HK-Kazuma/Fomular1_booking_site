@@ -11,8 +11,8 @@ D 席からの写真・航空写真から（中心線の点 228〜380。横の�
            金網は緑の支柱と網・上と中ほどの横の棒・ときどきスタンドの側へ斜めの支え、下にコンクリートの土台。
            金網の裏はスタンドまで通路（D5・D1〜D4 の東の端の前はアスファルトの道で、その先はスタンドまで芝生）。
            スタンドの無い所は通路の先に芝生の斜面
-  −の側 … 2コーナーの先の右コーナーの内（点 228〜262）はコースの縁に少しの芝生、その先は白い壁まで広い砂
-           （写真：池の手前の砂。壁の線は航空写真の白い壁から）。左コーナーの外（点 262〜300）も芝生と砂、
+  −の側 … 2コーナーの先の右コーナーの内（点 228〜262）は白い壁まで広い芝生
+           （C 席からの写真。壁の線は航空写真の白い壁から）。左コーナーの外（点 262〜300）も芝生（C 席からの写真）、
            その先（点 300〜380）は壁まで芝生。壁は白いコンクリートで上に金網、
            点 228〜300 の壁のコース側は赤・白・緑の帯（写真）
   D 席の座席の色（ベージュのベンチ・コンクリートの床）は js/scene/standStyle.js、席の横の階段は seats.py の AISLE。
@@ -32,7 +32,7 @@ from blender_ref import Ground
 from glb import Builder, Glb, srgb_to_linear
 from model_a_stand_front import bar, frames, mesh_panel
 from model_stand_front import WALL_T, Strip, wall_and_fence
-from model_turn1 import TYRE_D, drape, edge_stripes, layered, profile, stand_front, tyre_images, tyre_wall
+from model_turn1 import C_SPLIT, TYRE_D, c_north_fill, drape, edge_stripes, layered, profile, stand_front, tyre_images, tyre_wall
 
 MODEL_ID = "d-stand-front"
 NAME = "D席の前（S字・逆バンクの芝生・砂・縁石・タイヤ・金網）"
@@ -44,8 +44,7 @@ KERB_W = 1.5                # 縁石の幅（track.js と同じ）
 EDGE_GRASS = 2.0            # 砂の所でも、コースの縁のすぐ外は芝生（＋の側）
 EDGE_GRASS_IN = 2.5         # 同じく −の側
 DIRT_PLUS = (298, 358)      # ＋の側の砂（右コーナーの外）。金網の前にタイヤの壁
-DIRT_MINUS = (FROM, 300)    # −の側の砂（右コーナーの内・左コーナーの外）
-CORNER_TO = 262             # −の側：ここまでは壁が斜めに離れていくので、砂は多角形で貼る
+CORNER_TO = 262             # −の側：ここまでは壁が斜めに離れていくので、芝生は多角形で貼る
 BELT_TO = 300               # −の側の壁のコース側を、ここまで赤・白・緑の帯にする
 # ＋の側の金網の位置（点の番号 → 横の距離 m）。航空写真の砂の終わり（金網・タイヤの白い線）から。
 # スタンドの影で見えない所（点 296〜320）は、スタンドの最前列から通路の幅だけ手前（下の WALK_MIN で決まる）
@@ -197,29 +196,33 @@ def build():
     # ── −の側（コースの内側） ──
     wall = profile(INNER_WALL, st)
     corner = seg(FROM, CORNER_TO)
-    dirt_m = seg(*DIRT_MINUS)
     layered(B, strip, ground, [
         (-start[-1], -(half + EDGE_GRASS_IN), np.full(len(st) - 1, "grass", dtype=object)),
-        (-(half + EDGE_GRASS_IN), -wall, np.where(corner, None, np.where(dirt_m, "dirt", "grass"))),
+        (-(half + EDGE_GRASS_IN), -wall, np.where(corner, None, "grass")),
     ])
     j_c = jj(CORNER_TO)
     barrier = [*CORNER_BARRIER, tuple(strip.at(-wall)[j_c])]
     corner_poly = Polygon([*strip.at(-(half + EDGE_GRASS_IN))[:j_c + 1], *barrier[::-1]]).buffer(0)
-    drape(B, "dirt", corner_poly, ground)
+    drape(B, "grass", corner_poly, ground)
     inner_line = LineString([*strip.at(-wall)[j_c:][::-1], *barrier[::-1][1:]])   # 380 → 262 → 228（コースが線の右）
     wall_and_fence(B, Bmesh, list(inner_line.coords), ground, cells_track=None, cells_back=None, post_every=5.0)
     d_belt = inner_line.project(Point(strip.at(-wall)[jj(BELT_TO)]))
     belts(B, inner_line, ground, d_belt, inner_line.length)
 
+    # C 席の北の端の前：このモデルの＋の側の芝生と C 席の間を芝生で埋める（点 C_SPLIT より手前は model_turn1.py）
+    drawn_plus = Polygon([*strip.at(start[1])[j_plus:], *strip.at(np.maximum(path_end, back_end))[j_plus:][::-1]]).buffer(0)
+    c_gap = c_north_fill(strip, jj(C_SPLIT), drawn_plus, before=False)
+    drape(B, "grass", c_gap, ground)
+
     check_no_fold(Strip(pts, idx[j_plus:]), fence[j_plus:])
     check_no_fold(Strip(pts, idx[j_c:]), -wall[j_c:])
 
-    # 自動の金網・壁・道路・縁石を隠す範囲：＋の側は描いた所の少し先まで、−の側は壁の少し先まで。右コーナーの内は砂の多角形
+    # 自動の金網・壁・道路・縁石を隠す範囲：＋の側は描いた所の少し先まで、−の側は壁の少し先まで。右コーナーの内は芝生の多角形
     ring_out = np.where(st >= PLUS_FROM, np.maximum(path_end, back_end) + 0.3, half + 1.0)
     ring_in = np.where(st >= CORNER_TO, -(wall + 1.2), -(half + 1.0))
     a, b = 1, len(idx) - 1
     band_poly = Polygon([*strip.at(ring_out)[a:b], *strip.at(ring_in)[a:b][::-1]]).buffer(0)
-    area = unary_union([band_poly, corner_poly.buffer(1.5)])
+    area = unary_union([band_poly, corner_poly.buffer(1.5), c_gap.buffer(0.5)])
     area = max(getattr(area, "geoms", [area]), key=lambda p: p.area)
     ring = list(Polygon(area.exterior).simplify(0.5).exterior.coords)[:-1]
 
@@ -268,7 +271,7 @@ def main():
     glb.write(out)
     register(ring)
     print(f"{NAME}: 三角形 {sum(counts.values())}（{', '.join(f'{k} {v}' for k, v in counts.items())}）")
-    print(f"金網 {info['fence'][0]:.1f}〜{info['fence'][1]:.1f}m（中心線から）  右コーナーの内の砂 {info['corner']:.0f}m²  "
+    print(f"金網 {info['fence'][0]:.1f}〜{info['fence'][1]:.1f}m（中心線から）  右コーナーの内の芝生 {info['corner']:.0f}m²  "
           f"縁石 {info['kerbs']}  {out}  {out.stat().st_size // 1024}KB")
     return info
 

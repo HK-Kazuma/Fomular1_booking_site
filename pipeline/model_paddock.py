@@ -69,6 +69,9 @@ PAVED = [(566, 62), (598, 35), (612, 10), (619, -8), (650, 33), (724, 125.5), (7
 PIT_REAR = ((650.0, 31.0), (726.0, 124.0))   # ピットビルの裏（パドック側）の面の線
 PIT_REAR_NW = ((566.0, -69.0), (646.0, 26.0))  # その北西の続き（センターハウスの北）
 NORTH_HUT = ((735.0, 150.5), (0.98, -0.2), (15.0, 3.6, 6.0))           # 池の北の道の脇の平屋（中心・向き・大きさ）
+# 池の東の岸（医務室の前の道と池のあいだ）。航空写真では背の高い木が切れ目なく並び、A 席からの動画でも池は木に隠れて見えない。
+# ここだけ木を密に・高く植える（ほかの岸は C 席から池が見えるよう、今までどおりまばら）
+EAST_BANK = [(745, 128), (840, 128), (840, 300), (760, 300), (783, 262), (791, 236), (788, 214), (770, 204), (760, 192), (764, 166)]
 TENT_CABINS = [((664.0, 196.0), (0.0, 1.0)), ((664.5, 203.0), (0.0, 1.0))]  # 駐車場の南の白い箱（航空写真の白い物）
 
 COLORS = {
@@ -212,14 +215,14 @@ def bands(B, poly, ground, rule, step=3.0, out=0.05):
                                 (0.0, 0.0, 1.0, 1.0), [n[0], 0, n[1]])
 
 
-def flat_roof(B, poly, top, parapet=0.5, inset=0.35):
+def flat_roof(B, poly, top, parapet=0.5, inset=0.35, roof_mat="roof_flat"):
     """平らな屋上：外周の上に低い立ち上がり（パラペット）、内側の床は少し下"""
     pg = shapely.orient_polygons(poly)
     walls(B, pg, top, top + parapet, "parapet")
     inner = pg.buffer(-inset, join_style="mitre")
     for t in shapely.constrained_delaunay_triangles(inner).geoms:
         c = np.array(t.exterior.coords)[:3]
-        B.add("roof_flat", [[[x, top + 0.05, z] for x, z in c]], [0, 1, 0])
+        B.add(roof_mat, [[[x, top + 0.05, z] for x, z in c]], [0, 1, 0])
     # パラペットの上と内側
     ring = ring_of(pg)
     rin = ring_of(inner) if inner.geom_type == "Polygon" else None
@@ -356,7 +359,7 @@ def simple_building(B, corners, ground, height, bands_rule, roof_mat="roof_flat"
     top = max(g.min() + height, g.max() + min(height, 2.5))
     walls(B, poly, g.min() - 0.5, top)
     bands(B, poly, ground, lambda k, Lk, n: bands_rule(k, Lk, n, g.min(), top))
-    flat_roof(B, poly, top, parapet=parapet)
+    flat_roof(B, poly, top, parapet=parapet, roof_mat=roof_mat)
     return poly
 
 
@@ -489,8 +492,9 @@ def bush(B, rng, c, ground, size):
     blob(B, rng, np.array([c[0], g + size * 0.45, c[1]]), size, size * rng.uniform(0.55, 0.75), mat)
 
 
-def plant(B, area, mask, ground, rng, every, p_tree, p_bush):
-    """area の中に、mask（濃い緑）の所は木を、それ以外はまばらに植え込みを置く"""
+def plant(B, area, mask, ground, rng, every, p_tree, p_bush, heights=(4.5, 7.5), p_tree_light=0.0):
+    """area の中に、mask（濃い緑）の所は木を、それ以外はまばらに植え込みを置く。
+    heights＝木の高さの範囲、p_tree_light＝濃い緑でない所にも木を置く割合"""
     xs, zs, dk = mask
     inner = area.buffer(-1.0)
     if inner.is_empty:
@@ -506,8 +510,8 @@ def plant(B, area, mask, ground, rng, every, p_tree, p_bush):
             i, j = int((p[1] - zs[0])), int((p[0] - xs[0]))
             dark = 0 <= i < dk.shape[0] and 0 <= j < dk.shape[1] and dk[i, j]
             r = rng.random()
-            if dark and r < p_tree:
-                tree(B, rng, p, ground, rng.uniform(4.5, 7.5))
+            if r < (p_tree if dark else p_tree_light):
+                tree(B, rng, p, ground, rng.uniform(*heights))
                 nt += 1
             elif r < (p_bush if dark else p_bush * 0.25):
                 bush(B, rng, p, ground, rng.uniform(1.0, 2.0))
@@ -650,7 +654,10 @@ def build():
     drape(B, "scrub", scrub, ground)
     drape(B, "grass", grass, ground)
     mask = (xs, zs, dark)
-    trees, bushes = plant(B, land, mask, ground, rng, 4.2, 0.45, 0.45)
+    east = land.intersection(Polygon(EAST_BANK).buffer(0))
+    trees, bushes = plant(B, land.difference(east), mask, ground, rng, 4.2, 0.45, 0.45)
+    t2, b2 = plant(B, east, mask, ground, rng, 3.0, 0.95, 0.4, heights=(7.0, 11.5), p_tree_light=0.6)
+    trees, bushes = trees + t2, bushes + b2
     # センターハウスの南の植え込みの木（航空写真）
     for p in ((597, 84), (604, 90), (611, 86), (589, 80)):
         tree(B, rng, np.array(p, dtype=np.float64), ground, rng.uniform(5.0, 7.0))
