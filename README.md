@@ -15,6 +15,17 @@ python serve.py
 `serve.py` はブラウザにキャッシュを使わせないので、パイプラインで作り直したデータ（stands.json・models.json・.glb）や JS の変更がそのまま出ます。
 `python -m http.server` で出すと、ブラウザが古いファイルを使い続けて変更が出ないことがあります（そのときは Ctrl+Shift+R で読み直す）。Three.js は `web/vendor/` に同梱しているので、ネット接続は不要です（Google Fonts だけ読み込みます。オフラインなら代わりのフォントになります）。
 
+## 公開（GitHub Pages）
+
+`main` ブランチに push（マージ）すると、GitHub Actions（`.github/workflows/pages.yml`）が `web/` の中身だけを GitHub Pages に公開する。
+
+- 公開URL：https://hk-kazuma.github.io/Fomular1_booking_site/
+- サイト本体が `web/` の中にあるため、Pages の Source は「Deploy from a branch」ではなく **GitHub Actions** にしておく（Settings → Pages → Build and deployment）。branch 方式だとリポジトリのルートが出てしまい、このページは開けない
+- 公開されるのは `web/` だけ（`pipeline/` や `serve.py` は出ない）。`models` など `main` 以外のブランチに push しても公開側は変わらない
+- 手動で出し直すときは、Actions タブの「Deploy to GitHub Pages」から Run workflow
+- 反映後も古い表示のときは、ブラウザのキャッシュなので Ctrl+Shift+R で読み直す（Pages は `serve.py` と違ってキャッシュを止めない）
+- JS・データ・モデル・Three.js はすべて相対パスで `web/` に入っているので、サブパス（`/Fomular1_booking_site/`）で公開しても動く。新しく読み込むファイルも `/` で始まる絶対パスにしないこと
+
 ## 画面の流れ
 
 1. トップ：真上から見たサーキット全体（ゆっくり回転）
