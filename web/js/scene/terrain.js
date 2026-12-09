@@ -2,10 +2,11 @@
 // 地面の種類（landcover.bin）があれば、森・芝・水・砂・駐車場などを淡い色で塗り分ける
 import * as THREE from "three";
 
-// 模型らしく、どれも白に近い淡い色
+// 地面の種類ごとの大まかな色。Blender のモデル（pipeline/model_*.py の COLORS）の芝・低木・水・舗装に近づけて、
+// モデルがある所とない所の境が目立たないようにする（頂点ごとの色なので描く量は増えない。遠くはこれだけで見える）
 const COVER_COLORS = {
-  none: 0xdfe1dc, farmland: 0xdcdfcd, forest: 0xc9d3c1, scrub: 0xd0d8c5, grass: 0xd4ddca,
-  pitch: 0xd0dbc7, parking: 0xd0d2d1, sand: 0xe6e0d0, water: 0xbccbd2,
+  none: 0xa9ae8c, farmland: 0xb4ab78, forest: 0x6a8548, scrub: 0x779248, grass: 0x84a257,
+  pitch: 0x6fa05a, parking: 0x8d9093, sand: 0xc9b78a, water: 0x5d8797,
 };
 
 export function createTerrain({ scene: data, heights, landcover, surroundings }) {
@@ -88,7 +89,7 @@ export function createTerrain({ scene: data, heights, landcover, surroundings })
   const sideGeo = new THREE.BufferGeometry();
   sideGeo.setAttribute("position", new THREE.Float32BufferAttribute(sidePos, 3));
   sideGeo.computeVertexNormals();
-  const sides = new THREE.Mesh(sideGeo, new THREE.MeshStandardMaterial({ color: 0xc3c7c3, roughness: 1, side: THREE.DoubleSide }));
+  const sides = new THREE.Mesh(sideGeo, new THREE.MeshStandardMaterial({ color: 0x9b8a6e, roughness: 1, side: THREE.DoubleSide }));
 
   const group = new THREE.Group();
   group.add(mesh, base, sides);

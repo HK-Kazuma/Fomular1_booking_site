@@ -53,7 +53,7 @@ SEAT_ROWS, SEAT_DEPTH, SEAT_RISE = 6, 0.9, 0.35
 # 画面の色・金属らしさ・ざらつき（屋根は航空写真から）。
 # サイトには映り込み（環境マップ）が無いので、金属らしさを上げると黒くつぶれる。ガラスも低めにしておく
 COLORS = {
-    "wall": ("#f1f2f0", 0.0, 0.85),
+    "wall": ("#e9d9bd", 0.0, 0.85),       # 壁・柱・ひさし（白からあたたかいクリーム色へ）
     "concrete": ("#d4d7d6", 0.0, 0.9),
     "seat": ("#3d434a", 0.0, 0.6),
     "glass": ("#6c8593", 0.15, 0.2),
@@ -330,7 +330,7 @@ def build():
 
     glb = Glb()
     mats = {name: glb.material(name, srgb_to_linear(c), metallic=m, roughness=r) for name, (c, m, r) in COLORS.items()}
-    roofs = (roof_hex(main, "#cdd1cf"), roof_hex(annex, "#d8dbdb"))
+    roofs = ("#3f8f7a", "#4f7fb0")   # 屋根は色つき（本館：緑、別棟：青。写真の色は使わない）
     mats["roof"] = glb.material("roof", srgb_to_linear(roofs[0]), roughness=0.8)
     mats["roof_annex"] = glb.material("roof_annex", srgb_to_linear(roofs[1]), roughness=0.8)
     mats["screen"] = glb.material("screen", srgb_to_linear("#1f2a35"), roughness=0.3)

@@ -13,9 +13,9 @@ import { modelAreas } from "./areas.js";
 import { pointGrid } from "./spatial.js";
 
 const MAT = {
-  building: new THREE.MeshStandardMaterial({ color: 0xf1f2ee, roughness: 0.85 }),
-  roof: new THREE.MeshStandardMaterial({ color: 0xeceeea, roughness: 0.8, side: THREE.DoubleSide }),
-  concrete: new THREE.MeshStandardMaterial({ color: 0xc9cdca, roughness: 0.95, side: THREE.DoubleSide }),
+  building: new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.85 }),
+  roof: new THREE.MeshStandardMaterial({ color: 0xa9aeb3, roughness: 0.8, side: THREE.DoubleSide }),
+  concrete: new THREE.MeshStandardMaterial({ color: 0xb4b8b4, roughness: 0.95, side: THREE.DoubleSide }),
   tyre: new THREE.MeshStandardMaterial({ color: 0x5f6467, roughness: 0.9, side: THREE.DoubleSide }),
   dark: new THREE.MeshStandardMaterial({ color: 0x4d5357, roughness: 0.6 }),
   glass: new THREE.MeshStandardMaterial({ color: 0x84919a, roughness: 0.2, metalness: 0.35 }),
@@ -25,7 +25,7 @@ const MAT = {
   // 屋根の色つきの建物：色は頂点ごと（屋根の面＝写真の色、壁＝building と同じ白）
   tinted: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85 }),
 };
-const WALL_COLOR = new THREE.Color(0xf1f2ee);
+const WALL_COLOR = new THREE.Color(0xd8d2c4);
 
 // 金網：菱形の網目を透かしたテクスチャ（遠くから見ると薄い灰色の膜になる）
 function chainLink() {

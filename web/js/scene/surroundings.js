@@ -9,7 +9,7 @@ const STEEL = new THREE.MeshStandardMaterial({ color: 0xd9dcdb, roughness: 0.5, 
 const CABIN = new THREE.MeshStandardMaterial({ color: 0xe4e7e6, roughness: 0.5 });
 const GLASS = new THREE.MeshStandardMaterial({ color: 0x8b979e, roughness: 0.2, metalness: 0.3 });
 const ROAD = new THREE.MeshStandardMaterial({
-  color: 0xc4c7c6, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  color: 0x80848a, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
 });
 const TREE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
 

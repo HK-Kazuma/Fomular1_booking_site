@@ -342,8 +342,8 @@ def build():
 
     glb = Glb()
     mats = {k: glb.material(k, srgb_to_linear(c), metallic=m, roughness=r) for k, (c, m, r) in COLORS.items()}
-    roof_hex = photo_color(roof_poly, "#bfc4c6")
-    box_hex = photo_color(box_poly, "#d6d9da")
+    roof_hex = "#4f7fb0"   # 屋根は色つき（写真の色は使わない）
+    box_hex = "#3f8f7a"
     mats["roof"] = glb.material("roof", srgb_to_linear(roof_hex), metallic=0.2, roughness=0.5)
     mats["box_roof"] = glb.material("box_roof", srgb_to_linear(box_hex), roughness=0.7)
     atlas, _ = signs.atlas_jpeg()
