@@ -192,16 +192,19 @@ export function createTrack(all) {
   wall.castShadow = true;
   group.add(wall);
 
-  // 橋脚（立体交差の上側）
+  // 橋脚（立体交差の上側）。下をくぐるコースの路面（と縁の 2m）に立つ物は置かない
   const pierGeo = new THREE.BoxGeometry(1.2, 1, 1.2);
+  const onLowerTrack = (x, z) => points.some((q, k) => bridge[k] < 1 && Math.hypot(q[0] - x, q[2] - z) < widths[k] / 2 + 2);
   points.forEach((p, i) => {
     if (bridge[i] > 3 && i % 6 === 0) {
       const h = bridge[i] + 0.5;
       for (const sign of [1, -1]) {
         const w = (widths[i] / 2 - 1) * sign;
+        const x = p[0] + sides[i][0] * w, z = p[2] + sides[i][1] * w;
+        if (onLowerTrack(x, z)) continue;
         const pier = new THREE.Mesh(pierGeo, CONCRETE);
         pier.scale.y = h;
-        pier.position.set(p[0] + sides[i][0] * w, p[1] - 1.2 - h / 2 + 0.6, p[2] + sides[i][1] * w);
+        pier.position.set(x, p[1] - 1.2 - h / 2 + 0.6, z);
         pier.castShadow = true;
         group.add(pier);
       }

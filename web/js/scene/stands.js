@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getSeatSpec } from "../booking/seatGeometry.js";
-import { seatColor, floorColor, isBench } from "./standStyle.js";
+import { seatColor, floorColor, isBench, hasRearWall, parapetHeight } from "./standStyle.js";
 
 const COLORS = {
   normal: new THREE.Color(0xd5d8d5),
@@ -14,7 +14,7 @@ const COLORS = {
 // 1m の箱（三角形ごとに頂点を分けた形）。段や壁はこれを伸ばして置く
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 
-function sectionGeometry(section) {
+function sectionGeometry(section, rearWall = true, parapet = 0.6) {
   const spec = getSeatSpec();
   const [ox, , oz] = section.origin;
   const [ux, uz] = section.u;
@@ -87,16 +87,16 @@ function sectionGeometry(section) {
     place(0.2, 0.85, spec.rowDepth, a0 - w0 - 0.1, b, tops[0] - 0.075);
     place(0.2, 0.85, spec.rowDepth, a1 + w1 + 0.1, b, tops[tops.length - 1] - 0.075);
   }
-  // 最前列の前の腰壁（コースとの仕切り。階段の前も）
+  // 最前列の前の腰壁（コースとの仕切り。階段の前も）。parapet＝最前列の段の上の高さ（standStyle.js。0 なら段と同じ高さの前の面だけ）
   {
     const [a0, a1] = ranges[0];
-    const top = Math.min(...section.rowTops[0]) + 0.6;
+    const top = Math.min(...section.rowTops[0]) + parapet;
     const s0 = a0 - w0, s1 = a1 + w1;
-    const lo = under(top - 0.6);
+    const lo = under(top - parapet);
     place(s1 - s0 + 0.4, top - lo, 0.3, (s0 + s1) / 2, -0.15, (top + lo) / 2);
   }
-  // 最後列の後ろの壁
-  {
+  // 最後列の後ろの壁（standStyle.js の rearWall: false なら無し。後ろが通路の所）
+  if (rearWall) {
     const r = section.rows - 1;
     const [a0, a1] = ranges[r];
     const top = Math.max(...section.rowTops[r]) + 1.2;
@@ -164,23 +164,31 @@ function seatRowsGeometry(section, profile = SEAT_PROFILE) {
 export function createStands({ stands }) {
   const group = new THREE.Group();
   const meshes = [];
-  const seatRows = new Map(); // スタンドのID → 座席の列の塊
+  const seatRows = new Map(); // スタンドのID → 座席の列の塊の配列（エリアごとに色・形が違えば、色・形ごとに1つ）
   for (const stand of stands) {
-    const color = seatColor(stand.id);
-    if (color) {
-      const profile = isBench(stand.id) ? BENCH_PROFILE : SEAT_PROFILE;
-      const geo = mergeGeometries(stand.sections.map((s) => seatRowsGeometry(s, profile)));
+    const byLook = new Map();   // "色/ベンチか" → エリアの列
+    for (const section of stand.sections) {
+      const color = seatColor(stand.id, section.id);
+      if (!color) continue;
+      const key = `${color.getHex()}/${isBench(stand.id, section.id)}`;
+      if (!byLook.has(key)) byLook.set(key, { color, bench: isBench(stand.id, section.id), sections: [] });
+      byLook.get(key).sections.push(section);
+    }
+    for (const { color, bench, sections } of byLook.values()) {
+      const profile = bench ? BENCH_PROFILE : SEAT_PROFILE;
+      const geo = mergeGeometries(sections.map((s) => seatRowsGeometry(s, profile)));
       const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData = { standId: stand.id, seat: color };
-      seatRows.set(stand.id, mesh);
+      if (!seatRows.has(stand.id)) seatRows.set(stand.id, []);
+      seatRows.get(stand.id).push(mesh);
       group.add(mesh);
     }
-    const floor = floorColor(stand.id);
     for (const section of stand.sections) {
+      const floor = floorColor(stand.id, section.id);
       const mat = new THREE.MeshStandardMaterial({ color: (floor ?? COLORS.normal).clone(), roughness: 0.9 });
-      const mesh = new THREE.Mesh(sectionGeometry(section), mat);
+      const mesh = new THREE.Mesh(sectionGeometry(section, hasRearWall(stand.id, section.id), parapetHeight(stand.id, section.id)), mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData = { standId: stand.id, sectionId: section.id };
@@ -203,16 +211,18 @@ export function createStands({ stands }) {
       const rank = { hover: 3, active: 2, normal: 1, dim: 0 };
       if (prev == null || (rank[name] ?? 1) > (rank[prev] ?? 1)) state.set(m.userData.standId, name);
     }
-    for (const [id, mesh] of seatRows) {
+    for (const [id, list] of seatRows) {
       const name = state.get(id);
-      const c = mesh.material.color.copy(mesh.userData.seat);
-      if (name === "hover" || name === "active") c.lerp(COLORS[name], 0.45);
-      else if (name === "dim") c.multiplyScalar(0.9);
+      for (const mesh of list) {
+        const c = mesh.material.color.copy(mesh.userData.seat);
+        if (name === "hover" || name === "active") c.lerp(COLORS[name], 0.45);
+        else if (name === "dim") c.multiplyScalar(0.9);
+      }
     }
   }
   // 1席ずつの席を出しているスタンドでは、座席の列を隠す（重なるので）
   function hideSeatRows(standId) {
-    for (const [id, mesh] of seatRows) mesh.visible = id !== standId;
+    for (const [id, list] of seatRows) for (const mesh of list) mesh.visible = id !== standId;
   }
   function setVisible(fn) {
     for (const m of meshes) m.visible = fn(m.userData);

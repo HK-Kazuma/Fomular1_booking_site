@@ -310,9 +310,10 @@ def plain_wall(B, line, ground, top=1.0, end_cap=None):
     return frame
 
 
-def board_wall(B, line, ground, cells, back_cells=None, end_cap=None):
+def board_wall(B, line, ground, cells, back_cells=None, end_cap=None, uv=None):
     """白いコンクリートの壁（高さ 1.0m）のコース側に看板（cells をくり返す）。back_cells があれば後ろに BACK_ROW の高い看板の列。
-    line はコースが進む向きの右（横の向きの −）にある前提（wall_and_fence と同じ）"""
+    line はコースが進む向きの右（横の向きの −）にある前提（wall_and_fence と同じ）。uv＝看板の番号 → 画像の範囲（省略で E のアトラス）"""
+    uv = uv or board_uv
     L = line.length
     frame = plain_wall(B, line, ground, end_cap=end_cap)
     # 看板（コース側）
@@ -323,7 +324,7 @@ def board_wall(B, line, ground, cells, back_cells=None, end_cap=None):
         (pa, sa, ga), (pb, sb, gb) = frame(pad + c * BOARD_LEN + 0.04), frame(pad + (c + 1) * BOARD_LEN - 0.04)
         a, b = pa - sa * off, pb - sb * off
         B.textured_quad("boards", [a[0], ga + 0.12, a[1]], [b[0], gb + 0.12, b[1]], [b[0], gb + 0.12 + BOARD_H, b[1]],
-                        [a[0], ga + 0.12 + BOARD_H, a[1]], board_uv(cells[c % len(cells)]), [-sa[0], 0, -sa[1]])
+                        [a[0], ga + 0.12 + BOARD_H, a[1]], uv(cells[c % len(cells)]), [-sa[0], 0, -sa[1]])
     if not back_cells:
         return
     # 後ろの高い看板の列（柱と板。コース側に看板、裏は灰色）
@@ -335,7 +336,7 @@ def board_wall(B, line, ground, cells, back_cells=None, end_cap=None):
         bar(B, "board_back", a, b, ga, gb, y0, y1, 0.08)
         q0, q1 = a - sa * 0.05, b - sb * 0.05
         B.textured_quad("boards", [q0[0], ga + y0 + 0.05, q0[1]], [q1[0], gb + y0 + 0.05, q1[1]], [q1[0], gb + y1 - 0.05, q1[1]],
-                        [q0[0], ga + y1 - 0.05, q0[1]], board_uv(back_cells[(c + 2) % len(back_cells)]), [-sa[0], 0, -sa[1]])
+                        [q0[0], ga + y1 - 0.05, q0[1]], uv(back_cells[(c + 2) % len(back_cells)]), [-sa[0], 0, -sa[1]])
         for p, g in ((a, ga), (b, gb)):
             B.box("frame", [p[0], g + y1 / 2, p[1]], (0.08, y1, 0.08), (sa[1], -sa[0]), "nobottom")
 
@@ -360,7 +361,7 @@ def clip_z(points, z0, z1):
     return max(getattr(part, "geoms", [part]), key=lambda g: g.length)
 
 
-def sign_panel(B, c, face, ground, cell, w, h, up, legs=2):
+def sign_panel(B, c, face, ground, cell, w, h, up, legs=2, uv=None):
     """柱の上の大きな看板（face へ向ける）。up＝看板の下端の地面からの高さ"""
     c = np.asarray(c, dtype=np.float64)
     f = np.asarray(face, dtype=np.float64) - c
@@ -371,7 +372,7 @@ def sign_panel(B, c, face, ground, cell, w, h, up, legs=2):
     q = c + f * 0.14
     a, b = q - u * w / 2, q + u * w / 2
     B.textured_quad("boards", [a[0], g + up, a[1]], [b[0], g + up, b[1]], [b[0], g + up + h, b[1]], [a[0], g + up + h, a[1]],
-                    board_uv(cell), [f[0], 0, f[1]])
+                    (uv or board_uv)(cell), [f[0], 0, f[1]])
     for k in range(legs):
         p = c - f * 0.3 + u * w * ((k + 0.5) / legs - 0.5) * 0.9
         B.box("frame", [p[0], g + (up + 0.1) / 2, p[1]], (0.25, up + 0.1, 0.25), u, "nobottom")

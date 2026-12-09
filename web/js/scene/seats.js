@@ -52,17 +52,24 @@ export function createSeats(world) {
   let blocks = []; // { section, mesh }
   let legMeshes = []; // ベンチの台（色は変えない・クリックの対象にしない）
 
-  let real = SEAT_COLORS.free; // "real"：そのスタンドの実際の座席の色（standStyle.js。無ければ空席の白）
+  // "real"：その席の実際の座席の色（standStyle.js。エリアごとに違うことがある。無ければ空席の白）
 
   function show(stand) {
     clear();
     if (!stand) return;
-    real = seatColor(stand.id) ?? SEAT_COLORS.free;
     const pitch = getSeatSpec().seatPitch;
-    const legs = isBench(stand.id) ? benchLegs(stand.id) : null;
-    const shape = legs ? plankFor(pitch) : isBench(stand.id) ? benchFor(pitch) : SHAPE;
-    const legMat = legs ? new THREE.MeshStandardMaterial({ color: legs.color, roughness: 0.9 }) : null;
+    const legMats = new Map();   // 台の色 → 材質
     for (const section of stand.sections) {
+      const real = seatColor(stand.id, section.id) ?? SEAT_COLORS.free;
+      const bench = isBench(stand.id, section.id);
+      const legs = bench ? benchLegs(stand.id, section.id) : null;
+      const shape = legs ? plankFor(pitch) : bench ? benchFor(pitch) : SHAPE;
+      let legMat = null;
+      if (legs) {
+        const key = legs.color.getHex();
+        if (!legMats.has(key)) legMats.set(key, new THREE.MeshStandardMaterial({ color: legs.color, roughness: 0.9 }));
+        legMat = legMats.get(key);
+      }
       const count = seatCount(section);
       const mesh = new THREE.InstancedMesh(shape, new THREE.MeshStandardMaterial({ roughness: 0.7 }), count);
       const [vx, vz] = section.v;
@@ -78,7 +85,7 @@ export function createSeats(world) {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData.section = section;
-      blocks.push({ section, mesh });
+      blocks.push({ section, mesh, real });
       group.add(mesh);
       if (legs) addLegs(section, rot, legs.every / pitch, legMat);
     }
@@ -109,7 +116,7 @@ export function createSeats(world) {
 
   // fn(section, row, seat) が色名を返す（null なら空席/売り切れの通常色。"real" は実際の座席の色）
   function paint(fn) {
-    for (const { section, mesh } of blocks) {
+    for (const { section, mesh, real } of blocks) {
       for (let r = 0; r < section.rows; r++) {
         for (let s = 0; s < section.rowSeats[r]; s++) {
           const name = fn(section, r, s) ?? (isSold(section, r, s) ? "sold" : "free");
@@ -123,8 +130,9 @@ export function createSeats(world) {
   function clear() {
     for (const { mesh } of blocks) { group.remove(mesh); mesh.dispose(); mesh.material.dispose(); }
     blocks = [];
+    const mats = new Set(legMeshes.map((m) => m.material));
     for (const mesh of legMeshes) { group.remove(mesh); mesh.dispose(); }
-    legMeshes[0]?.material.dispose();
+    for (const m of mats) m.dispose();
     legMeshes = [];
   }
 
