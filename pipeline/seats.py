@@ -6,6 +6,8 @@
      その区切り線（コースに直角な線）で多角形を切り分ける → 1切れ = 1エリア
      コースから離れて建つスタンド（C。FOLLOW_EDGE）は、コースではなくスタンド自身の最前列の線で同じように切り、
      段の高さは地面に当てはめた平面に沿わせる（航空写真の段の向き・写真の一直線の列に合わせる）
+     公式の座席表があるスタンドは、24m ごとではなく公式のブロックの数・幅の比で切り、列数を公式のブロックの列数で打ち切る
+     （official_blocks・official_pieces。1切れ = 1ブロック）
   2. エリアの向き：長い辺（またはその場所のコースの進行方向）を u（席番号が増える向き。コースを向いて左→右）、
      コースから離れる向きを v（列番号が増える向き）にする → 必ずコースの方を向く
   3. 列ごとに、OSMの輪郭の中に収まる範囲だけ席を並べる（rowStart, rowSeats）
@@ -224,7 +226,8 @@ def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False, 
                   max_rows=None):
     """planar … 地面の細かい凹凸を拾わず、エリアの下の地面に当てはめた平面に沿って段を置く（列が一直線につながる）
     aisle  … 列の左の端・右の端（コースを向いて）に空ける階段の幅(m)。席はその内側に並べる
-    max_rows … 列数の上限（公式の座席表の最大列数。None なら MAX_ROWS）"""
+    max_rows … 列数の上限（公式の座席表のブロックの列数。None なら上限なし）。
+               上限をかけるときは、輪郭の角で前に席の無い列を除き、席のある最初の列を1列目にする"""
     spec_pitch, depth_row = C.SEAT_PITCH, C.ROW_DEPTH
     v = away / np.linalg.norm(away)
     facing = -v
@@ -234,7 +237,7 @@ def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False, 
     umin, umax, vmin, vmax = uu.min(), uu.max(), vv.min(), vv.max()
     origin2 = P + u * umin + v * vmin
 
-    rows = int(np.clip((vmax - vmin) // depth_row, 1, min(C.MAX_ROWS, max_rows) if max_rows else C.MAX_ROWS))
+    rows = int(np.clip((vmax - vmin) // depth_row, 1, C.MAX_ROWS))
     block_w = C.BLOCK_SEATS * spec_pitch
     row_start, row_seats, row_tops = [], [], []
     front = np.linspace(origin2, origin2 + u * (umax - umin), 10)
@@ -286,6 +289,13 @@ def section_frame(piece, P, away, terrain, min_rise=C.ROW_RISE, hillside=False, 
         row_tops.append(tops)
         prev_tops, prev_start = tops, start
 
+    # 公式のブロック：前の席の無い列（輪郭の角）は除いて、席のある最初の列を1列目にし（公式の列番号とそろえる）、
+    # 公式の列数で打ち切る。原点はその列の前の線まで後ろへずらす（席の位置の式はそのまま）
+    if max_rows:
+        first = next((r for r, n in enumerate(row_seats) if n > 0), 0)
+        origin2 = origin2 + v * first * depth_row
+        rows = min(rows - first, max_rows)
+        row_start, row_seats, row_tops = row_start[first:first + rows], row_seats[first:first + rows], row_tops[first:first + rows]
     # 空の列が後ろに続くなら切り落とす
     while rows > 1 and row_seats[-1] == 0:
         rows -= 1; row_start.pop(); row_seats.pop(); row_tops.pop()
@@ -355,23 +365,215 @@ UPPER_STEPS, UPPER_STEP_RISE = 6, 0.2    # 張り出しの段の数（奥行き�
 UPPER_DECK = UPPER_STEP_RISE + UPPER_SLAB
 
 
-# 公式の座席表（pipeline/official/seat_charts.json。official_charts.py が公式PDFから作る）の最大列数で、列数に上限をかける。
-# 公式のスタンドの名前 ← このリポジトリのスタンドの名前（OSM の名前の付け方が違う所）。公式の席に無いもの（L・N）は上限なし
+# 公式の座席表（pipeline/official/seat_charts.json。official_charts.py が公式PDFから作る）のブロック構成に、エリアと列を合わせる。
+#   ・エリアの数と名前 ＝ 公式のブロック（「Aブロック」など）。幅は公式の1列の最大席数の比で、スタンドの長さを分ける
+#   ・列数 ＝ OSM の輪郭に入る列数を、そのブロックの公式の列数で打ち切る（実際には無い奥の列を作らない）
+# 公式のスタンドの名前 ← このリポジトリのスタンドの名前（OSM の名前の付け方が違う所）。公式の席に無いもの（L・N）は今までどおり
 OFFICIAL_STAND = {"D1〜D4": "D", "D5": "D"}
-# 上限をかけないスタンド：B1・B2 は model_b_stand.py の2階席の張り出し（B1 の後ろの列の上へ 4.8m）が B1 の列の並びに合わせてある。
-# B1 の列数を公式の9列まで減らすと張り出しの位置がずれるので、先に model_b_stand.py の方を直す
-OFFICIAL_ROWS_SKIP = {"B1", "B2"}
+# 公式のブロック構成に合わせないスタンド（OSM の輪郭を約24mごとに切った「エリア」と、輪郭に入るだけの列のまま）：
+#   B1・B2 … model_b_stand.py（2階席の張り出し・柱・階段）が B1 の列の並びと B2 の段に合わせてある
+#   V1・V2 … model_main_stand.py（V2 の屋根・V1 の上のガラスの建物）が V1・V2 の後ろの列の高さに合わせてある
+# 先にモデルの方を直してから、ここから外す
+OFFICIAL_SKIP = {"B1", "B2", "V1", "V2"}
+CUT_STEP = 1.0          # ブロックの切り目を探す間隔(m)
 
 
-def official_max_rows(skip=OFFICIAL_ROWS_SKIP):
-    """このリポジトリのスタンドの名前 → 公式の座席表の最大列数。公式のデータが無い・上限をかけないスタンドは入らない"""
+def official_blocks():
+    """公式の席種 → [(ブロック名, 列数, 1列の最大席数), …]。公式のデータが無ければ {}。
+    並びは記号の順（A, B, …, Z, AA, AB, …, BA, …）。公式の図は略図で、ブロックのスタンド上の位置は分からないので、
+    記号の順にコースの進む向きへ並べる。
+    official_charts.py が名前を読めなかったブロック（""）は、1文字の記号の抜けが1つだけならその記号にする（E席の I）"""
     import json
     path = Path(__file__).resolve().parent / "official" / "seat_charts.json"
     if not path.exists():
         return {}
-    charts = json.loads(path.read_text(encoding="utf-8"))
-    return {name: charts[OFFICIAL_STAND.get(name, name)]["maxRows"] for name in
-            [*charts, *OFFICIAL_STAND] if OFFICIAL_STAND.get(name, name) in charts and name not in skip}
+    out = {}
+    for g, chart in json.loads(path.read_text(encoding="utf-8")).items():
+        blocks = dict(chart["blocks"])
+        if "" in blocks:
+            single = sorted(b for b in blocks if len(b) == 1)
+            missing = [chr(c) for c in range(ord("A"), ord(single[-1]) + 1) if chr(c) not in blocks] if single else []
+            if len(missing) == 1:
+                blocks[missing[0]] = blocks.pop("")
+        names = sorted(blocks, key=lambda b: (len(b.rstrip("'")), b))
+        out[g] = [(b, blocks[b]["rows"], blocks[b]["maxSeatsPerRow"]) for b in names]
+    return out
+
+
+def _densify(p, nrm, step=CUT_STEP):
+    """折れ線の点 p と、点ごとの向き nrm を step m ごとに置き直す（向きは単位ベクトルに直す）"""
+    seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+    if seg[-1] <= 0:
+        return p, nrm
+    d = np.linspace(0, seg[-1], max(2, int(np.ceil(seg[-1] / step)) + 1))
+    q = np.c_[np.interp(d, seg, p[:, 0]), np.interp(d, seg, p[:, 1])]
+    m = np.c_[np.interp(d, seg, nrm[:, 0]), np.interp(d, seg, nrm[:, 1])]
+    return q, m / np.linalg.norm(m, axis=1, keepdims=True)
+
+
+class CutLines:
+    """スタンドの多角形を切る線（コース側から外へ向かう線）を、スタンドの端から端まで約 CUT_STEP m ごとに並べたもの。
+    切り方の向きは、エリアの切り方（split_along_track・split_along_edge・split_rectangular）と同じ。
+    線 j と線 j' のあいだの帯がエリアになる。ref_p・ref_a は、その帯の中央の線で並べるときの基準点と外向き"""
+
+    def __init__(self, name, poly_pts, track, tangents, lefts):
+        poly = self.poly = Polygon(poly_pts).buffer(0)
+        _, fill, _ = _min_rect_axis(poly)
+        if name in FOLLOW_EDGE:
+            self._edge(poly, track)
+        elif fill > 0.85:
+            self._rect(poly, track, tangents)
+        else:
+            self._track(poly, track, lefts)
+
+    def _track(self, poly, track, lefts):
+        n = len(track)
+        i0, i1, k0 = _index_range(track, poly)
+        c = np.array(poly.centroid.coords[0])
+        side = 1.0 if np.dot(c - track[k0], lefts[k0]) >= 0 else -1.0
+        idx = np.arange(i0 - 2, i1 + 3) % n
+        self.pts, self.nrm = _densify(track[idx], lefts[idx] * side)
+        self.ref_p, self.ref_a = self.pts, self.nrm
+        self.back, self.far = 5.0, max(np.linalg.norm(np.array(poly.exterior.coords) - track[k0], axis=1)) + 30
+
+    def _edge(self, poly, track, smooth=8.0):
+        from scipy.ndimage import gaussian_filter1d
+        edge = front_edge(poly, track)
+        j = int(np.argmin(np.linalg.norm(track - edge[len(edge) // 2], axis=1)))
+        if np.dot(edge[-1] - edge[0], track[(j + 1) % len(track)] - track[j - 1]) < 0:
+            edge = edge[::-1]
+        edge = np.c_[gaussian_filter1d(edge[:, 0], smooth, mode="nearest"), gaussian_filter1d(edge[:, 1], smooth, mode="nearest")]
+        seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(edge, axis=0), axis=1))]
+        d = np.arange(0, seg[-1] + 1e-6, 4.0)
+        line = np.c_[np.interp(d, seg, edge[:, 0]), np.interp(d, seg, edge[:, 1])]
+        n = len(line)
+        t = np.gradient(line, axis=0)
+        t /= np.linalg.norm(t, axis=1, keepdims=True)
+        lefts = np.c_[t[:, 1], -t[:, 0]]
+        c = np.array(poly.centroid.coords[0])
+        k0 = int(np.argmin(np.linalg.norm(line - c, axis=1)))
+        side = 1.0 if np.dot(c - line[k0], lefts[k0]) >= 0 else -1.0
+        far = max(np.linalg.norm(np.array(poly.exterior.coords) - line[k0], axis=1)) + 30
+        # 両端の約24mは、輪郭の角で最前列の線が回り込み、切り目の線どうしが交わる。そこは内側の線と平行な線を、
+        # 線の向きのまま外へ伸ばした位置に並べる（split_along_edge で両端の帯を平行に伸ばすのと同じ考え）
+        e = int(round(C.SECTION_LEN / 4.0))
+        a, b = (e, n - 1 - e) if n > 2 * e + 1 else (0, n - 1)
+        pts, nrm = _densify(line[a:b + 1], lefts[a:b + 1] * side)
+        ext = lambda k, sign, reach: [line[k] + sign * t[k] * d for d in [*np.arange(CUT_STEP, reach, CUT_STEP), far + reach]]
+        pre, post = ext(a, -1, 4.0 * a + 10)[::-1], ext(b, 1, 4.0 * (n - 1 - b) + 10)
+        na, nb = lefts[a] * side, lefts[b] * side
+        self.pts = np.vstack([*pre, pts, *post])
+        self.nrm = np.vstack([np.repeat(na[None], len(pre), 0), nrm, np.repeat(nb[None], len(post), 0)])
+        self.ref_p = np.vstack([np.repeat(line[a][None], len(pre), 0), pts, np.repeat(line[b][None], len(post), 0)])
+        self.ref_a = self.nrm
+        self.back, self.far = 10.0, far
+
+    def _rect(self, poly, track, tangents):
+        axis, _, _ = _min_rect_axis(poly)
+        c = np.array(poly.centroid.coords[0])
+        k = int(np.argmin(np.linalg.norm(track - c, axis=1)))
+        if np.dot(axis, tangents[k]) < 0:
+            axis = -axis                                  # ブロックの並びをコースの進む向きにそろえる
+        v = np.array([-axis[1], axis[0]])
+        if np.dot(c - track[k], v) < 0:
+            v = -v
+        t = np.array(poly.exterior.coords) @ axis
+        ts = np.linspace(t.min() - 0.5, t.max() + 0.5, max(2, int(np.ceil((np.ptp(t) + 1) / CUT_STEP)) + 1))
+        self.pts = axis[None, :] * ts[:, None]
+        self.nrm = np.repeat(v[None, :], len(ts), axis=0)
+        self.ref_p = np.repeat(track[k][None, :], len(ts), axis=0)
+        self.ref_a = self.nrm
+        self.back = self.far = 5000.0
+
+    def strip(self, j0, j1):
+        pa, pb, na, nb = self.pts[j0], self.pts[j1], self.nrm[j0], self.nrm[j1]
+        return Polygon([pa - na * self.back, pa + na * self.far, pb + nb * self.far, pb - nb * self.back]).buffer(0)
+
+    def widths(self):
+        """線と線のあいだの細い帯ごとの、スタンドの幅（帯の中の輪郭を、コースに沿う向きに測った長さ m）"""
+        out, taken = [], None
+        for j in range(len(self.pts) - 1):
+            strip = self.strip(j, j + 1)
+            part = self.poly.intersection(strip)
+            if taken is not None:
+                part = part.difference(taken)
+            taken = strip if taken is None else taken.union(strip)
+            if part.is_empty or part.area < 1e-3:
+                out.append(0.0)
+                continue
+            a = (self.nrm[j] + self.nrm[j + 1]) / 2
+            u = np.array([-a[1], a[0]]) / np.linalg.norm(a)
+            pts = np.array([q for g in getattr(part, "geoms", [part]) if g.geom_type == "Polygon" for q in g.exterior.coords])
+            out.append(float(np.ptp(pts @ u)) if len(pts) else 0.0)
+        return np.array(out)
+
+    def pieces(self, bounds):
+        """切り目の線の番号 bounds（[0, …, 最後]）で切った切れ端：[(Polygon, P, away), …]（ブロックごとに1つ）"""
+        out, taken = [], None
+        for j0, j1 in zip(bounds[:-1], bounds[1:]):
+            strip = self.strip(j0, j1)
+            part = self.poly.intersection(strip)
+            if taken is not None:
+                part = part.difference(taken)
+            taken = strip if taken is None else taken.union(strip)
+            polys = [g for g in getattr(part, "geoms", [part]) if g.geom_type == "Polygon"]
+            jm = (j0 + j1) // 2
+            # 輪郭のくびれで2つに分かれたら大きい方（小さい方は今までのエリアでも捨てていた大きさ）
+            out.append((max(polys, key=lambda g: g.area) if polys else None, self.ref_p[jm], self.ref_a[jm]))
+        return out
+
+
+def _progress(track, p, ref):
+    """コース上の位置（中心線の点の番号。ref の点からの差。スタート地点をまたいでも連続）"""
+    n = len(track)
+    k = int(np.argmin(np.linalg.norm(track - p, axis=1)))
+    return (k - ref + n // 2) % n - n // 2
+
+
+def official_pieces(parts, blocks, track, tangents, lefts):
+    """公式の1つの席種のブロックを、このリポジトリのスタンドの多角形（1つ以上。D は D1〜D4 と D5）に割り当てて切る。
+    parts  … [(スタンドの名前, 多角形の点), …]
+    blocks … official_blocks() の1席種ぶん（記号の順）
+    戻り値：[(スタンドの名前, Polygon, P, away, ブロック名, 列数), …]
+    ・多角形をコースの進む向きに並べ、つなげた長さを、ブロックの1列の最大席数の比で分ける（ブロックの中心がある多角形に入れる）
+    ・どの多角形にも少なくとも1ブロック入れる（となりの多角形から端のブロックを1つ回す）"""
+    ref = int(np.argmin(np.linalg.norm(track - np.mean([np.mean(p, axis=0) for _, p in parts], axis=0), axis=1)))
+    cuts = [(name, CutLines(name, pts, track, tangents, lefts)) for name, pts in parts]
+    cuts.sort(key=lambda nc: _progress(track, np.array(nc[1].poly.centroid.coords[0]), ref))
+    widths = [c.widths() for _, c in cuts]
+    total = np.array([w.sum() for w in widths])
+    starts = np.r_[0, np.cumsum(total)]
+    wb = np.array([b[2] for b in blocks], float)
+    centers = (np.cumsum(wb) - wb / 2) / wb.sum() * starts[-1]
+    owner = np.clip(np.searchsorted(starts, centers, side="right") - 1, 0, len(cuts) - 1)
+    groups = [list(np.flatnonzero(owner == i)) for i in range(len(cuts))]
+    for i, g in enumerate(groups):
+        if g:
+            continue
+        if i > 0 and len(groups[i - 1]) > 1:
+            g.append(groups[i - 1].pop())
+        elif i + 1 < len(groups) and len(groups[i + 1]) > 1:
+            g.append(groups[i + 1].pop(0))
+
+    out = []
+    for (name, cl), w, g in zip(cuts, widths, groups):
+        if not g:
+            continue
+        # 幅の無い帯（輪郭の外・切り目の線が交わる所）は数えない：どのブロックにも幅のある帯が少なくとも1本入るように
+        pos = np.flatnonzero(w > 0.05)
+        cum = np.r_[0, np.cumsum(w[pos])]
+        frac = np.cumsum(wb[g])[:-1] / wb[g].sum() * cum[-1]
+        bounds, prev = [0], 0
+        for k, target in enumerate(frac):
+            i = int(np.clip(np.argmin(np.abs(cum - target)), prev + 1, len(pos) - (len(frac) - k)))
+            bounds.append(int(pos[i]))                    # i 本目の幅のある帯から次のブロック
+            prev = i
+        bounds.append(len(w))
+        for (piece, P, away), bi in zip(cl.pieces(bounds), g):
+            if piece is not None and piece.area > 1.0:
+                b, rows, _ = blocks[bi]
+                out.append((name, piece, P, away, b, rows))
+    return out
 
 
 def raise_upper_tier(upper, lower, overhang):
@@ -400,48 +602,66 @@ def raise_upper_tier(upper, lower, overhang):
     return deck
 
 
-def build_stands(stand_polys, track_pts, terrain, row_caps=None):
-    """row_caps … スタンドの名前 → 列数の上限（official_max_rows()）。None なら上限なし（これまでと同じ）"""
-    row_caps = row_caps or {}
+def build_stands(stand_polys, track_pts, terrain, official=True):
+    """official … 公式の座席表のブロック構成（official_blocks()）にエリアと列を合わせる（OFFICIAL_SKIP と公式に無いスタンドは除く）。
+    False なら今までどおり（OSM の輪郭を約24mごとに切ったエリアと、輪郭に入るだけの列）"""
     tangents, lefts = _tangents(track_pts)
+    planned = {}                                          # スタンドの名前 → [(切れ端, P, away, ブロック名, 列数), …]
+    if official:
+        for g, blocks in official_blocks().items():
+            parts = [(n, pts) for n in sorted(stand_polys) if OFFICIAL_STAND.get(n, n) == g and n not in OFFICIAL_SKIP
+                     for pts in stand_polys[n]]
+            if not parts:
+                continue
+            for name, piece, P, away, b, rows in official_pieces(parts, blocks, track_pts, tangents, lefts):
+                planned.setdefault(name, []).append((piece, P, away, b, rows))
     out = []
     for name in sorted(stand_polys, key=lambda n: (n[0], n)):
-        pieces = []
-        for poly in stand_polys[name]:
-            _, fill, _ = _min_rect_axis(Polygon(poly).buffer(0))
-            if name in FOLLOW_EDGE:
-                pieces += split_along_edge(poly, track_pts)             # コースと離れたスタンド：自分の最前列の線に沿って
-            elif fill > 0.85:
-                pieces += split_rectangular(poly, track_pts)            # まっすぐなスタンド：建物の向きのまま
-            else:
-                pieces += split_along_track(poly, track_pts, tangents, lefts)  # カーブしたスタンド：コースに沿って
+        if name in planned:
+            pieces = planned[name]
+        else:
+            pieces = []
+            for poly in stand_polys[name]:
+                _, fill, _ = _min_rect_axis(Polygon(poly).buffer(0))
+                if name in FOLLOW_EDGE:
+                    got = split_along_edge(poly, track_pts)             # コースと離れたスタンド：自分の最前列の線に沿って
+                elif fill > 0.85:
+                    got = split_rectangular(poly, track_pts)            # まっすぐなスタンド：建物の向きのまま
+                else:
+                    got = split_along_track(poly, track_pts, tangents, lefts)  # カーブしたスタンド：コースに沿って
+                pieces += [(pc, P, away, None, None) for pc, P, away in got]
         # 地面が奥に向かって上がっているスタンド（斜面の観客席）は、段を地面に沿わせる。
         # 平らな所に建つスタンドは、1列ごとに ROW_RISE ずつ高くする（建物としてのスタンド）
-        slopes = [ground_slope(pc, P, away, terrain) for pc, P, away in pieces]
+        slopes = [ground_slope(pc, P, away, terrain) for pc, P, away, _, _ in pieces]
         hillside = bool(slopes) and float(np.median(slopes)) * C.ROW_DEPTH >= C.HILLSIDE_SLOPE
         min_rise = C.HILLSIDE_RISE if hillside else C.ROW_RISE
         sections = []
         w = AISLE.get(name, 0.0)
-        small = lambda f: sum(f["rowSeats"]) < 20 or f["seatsPerRow"] < 10
-        for piece, P, away in pieces:
+        # 24m ごとのエリアは、小さすぎる切れ端を捨てる。公式のブロックは、席が1つでもあれば残す（ブロックの数を変えない）
+        small = lambda f, block: sum(f["rowSeats"]) == 0 if block else (sum(f["rowSeats"]) < 20 or f["seatsPerRow"] < 10)
+        for piece, P, away, block, block_rows in pieces:
             # 最初のエリアは右の端（スタンドの端）にも階段。階段を取ると小さすぎるエリアは、階段を減らして残す（形を変えない）
             tries = [(w, w), (w, 0.0), (0.0, 0.0)] if not sections else [(w, 0.0), (0.0, 0.0)]
             for aisle in dict.fromkeys(tries):
                 f = section_frame(piece, P, away, terrain, min_rise, hillside, planar=name in FOLLOW_EDGE, aisle=aisle,
-                                  max_rows=row_caps.get(name))
-                if not small(f):
+                                  max_rows=block_rows)
+                if not small(f, block):
                     break
-            if small(f):
+            if small(f, block):
+                if block:
+                    print(f"  {name}: {block}ブロックは輪郭に席が入らない（作らない）")
                 continue
             k = len(sections) + 1
-            f.update({"id": f"{name}-{k}", "label": f"エリア{k}",
-                      "footprint": [[round(float(x), 1), round(float(z), 1)] for x, z in piece.exterior.coords[:-1]]})
+            ids = {"id": f"{name}-{block}", "label": f"{block}ブロック", "block": block} if block else \
+                  {"id": f"{name}-{k}", "label": f"エリア{k}"}
+            f.update({**ids, "footprint": [[round(float(x), 1), round(float(z), 1)] for x, z in piece.exterior.coords[:-1]]})
             sections.append(f)
         total = sum(sum(s["rowSeats"]) for s in sections)
         center = np.mean(np.vstack(stand_polys[name]), axis=0)
+        extra = {"official": OFFICIAL_STAND.get(name, name)} if name in planned else {}
         out.append({"id": name, "name": f"{name}席", "price": PRICE.get(name, DEFAULT_PRICE), "hillside": hillside,
                     "capacity": total, "center": [round(float(center[0]), 1), round(float(center[1]), 1)],
-                    "sections": sections})
+                    **extra, "sections": sections})
     by_id = {s["id"]: s for s in out}
     for name, (below, overhang) in UPPER_TIER.items():
         if name in by_id and below in by_id:
@@ -451,8 +671,8 @@ def build_stands(stand_polys, track_pts, terrain, row_caps=None):
 
 def main():
     """stands.json だけを作り直す（席の並べ方を変えたとき。build.py と同じ手順で、地形・コースなどは書き換えない）。
-      python seats.py                  これまで通り（OSM の輪郭に入るだけ列を並べる）
-      python seats.py --official-rows  列数に公式の座席表の最大列数の上限をかける（B1・B2 以外）"""
+      python seats.py        エリア・列を公式の座席表のブロック構成に合わせる（OFFICIAL_SKIP 以外。build.py も同じ）
+      python seats.py --osm  公式に合わせず、OSM の輪郭を約24mごとに切ったエリアと、輪郭に入るだけの列にする"""
     import json
     import sys
 
@@ -460,8 +680,7 @@ def main():
     import terrain as T
     osm = features.load_osm()
     line, _ = features.track_centerline(osm)
-    caps = official_max_rows() if "--official-rows" in sys.argv else None
-    stand_list = build_stands(features.stands(osm), line, T.Terrain(), caps)
+    stand_list = build_stands(features.stands(osm), line, T.Terrain(), official="--osm" not in sys.argv)
     corners = features.named_corners(osm)
     for st in stand_list:
         st["corner"] = features.nearest_corner(corners, *st["center"])
@@ -472,7 +691,10 @@ def main():
             u = s["upper"]
             print(f"  {s['id']}: 2階席（{u['over']} の上へ {u['overhang']}m 張り出し、最前列の段 {s['sections'][0]['rowTops'][0][0]}m、"
                   f"張り出しの下の {u['over']} の段の一番上 {u['lowerTop']}m）")
-        if s["id"] in AISLE:
+        if "official" in s:
+            print(f"  {s['id']}: 公式 {s['official']} のブロック {len(s['sections'])}・最大 {max(x['rows'] for x in s['sections'])}列・"
+                  f"{s['capacity']:,}席")
+        elif s["id"] in AISLE:
             print(f"  {s['id']}: {s['capacity']}席・{len(s['sections'])}エリア（階段 {AISLE[s['id']]}m）")
 
 
