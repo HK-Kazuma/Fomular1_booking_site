@@ -49,6 +49,9 @@ export const STAND_STYLE = {
       { ids: /^I-A[A-L]$/, floor: 0x9aa3a3, legColor: 0x7d8790 },
     ],
   },
+  // H：110R からヘアピンへ下る道の外の仮設席（足場の段。H 席の写真から）。青い長いベンチ（2m おきの灰色の台に載せる）と、
+  // 緑に塗った鉄の床。前と後ろは透ける灰色の鉄の手すりなので、塗りつぶしの腰壁・後ろの壁は無し（`parapet: 0`・`rearWall: false`）
+  H: { seat: 0x2f66cc, bench: true, floor: 0x62a882, legs: 2.0, legColor: 0x8f9aa6, rearWall: false, parapet: 0 },
   // 写真がまだ無いスタンド：場所を選ぶときに白いままにならないよう、おおまかな色（floor だけ）をつける。
   // 座席の列は描かず、スタンドの塊ぜんたいがこの色になる。写真から細かい色が分かったら seat などを足して置き換える
   N: { floor: 0xb59ac9 },
