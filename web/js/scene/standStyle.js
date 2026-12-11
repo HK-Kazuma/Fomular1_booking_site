@@ -3,6 +3,7 @@
 //   bench … 背もたれの無い長いベンチ（席ごとに区切らない）
 //   floor … 段（床）の色。書かなければ白い模型の色。選んでいる・指しているときの紫は今までどおり
 import * as THREE from "three";
+import { PLAIN } from "../plain.js";
 
 export const STAND_STYLE = {
   // メインスタンド（V1・V2）：濃いグレーの座席（ホームストレートの写真から）
@@ -32,22 +33,28 @@ export const STAND_STYLE = {
       { ids: /^G-A[J-W]$/, seat: 0xe8e3da, floor: 0x9d9b95, legs: 1.8, legColor: 0x8f877b, rearWall: false, parapet: 0 },
     ],
   },
+  // M：芝生の斜面の観客席（M 席の写真から）。灰色の板のベンチを 2m おきの台に載せ、床は枯れた芝生の色。
+  // 前の腰壁・後ろの壁は無し（前は金網の裏の通路まで芝生の斜面。model_m_stand_front.py）
+  M: { seat: 0xb4b6b3, bench: true, floor: 0x9c916a, legs: 2.0, legColor: 0x8a8c88, rearWall: false, parapet: 0 },
+  // S：白い長いベンチ（2m おきの台に載せる）と、コンクリートの段（S 席の写真から）。前は芝生の斜面と低い柵（model_s_stand_front.py）
+  S: { seat: 0xe6e6e1, bench: true, floor: 0xa9a8a2, legs: 2.0, legColor: 0xb9b8b2, rearWall: false },   // 後ろは S-BOX（model_s_box.py）
+  // L：土の斜面の観客席（M 席・N 席から L 席を向いた写真）。薄い灰色の板のベンチを 2m おきの台に載せ、床は土の色。
+  // 前の腰壁・後ろの壁は無し（前は壁とタイヤの看板・灰色の金網、その裏から土の斜面。model_l_stand_front.py）
+  L: { seat: 0xc4c0b6, bench: true, floor: 0x9f8b69, legs: 2.0, legColor: 0x8a8c88, rearWall: false, parapet: 0 },
   // 写真がまだ無いスタンド：場所を選ぶときに白いままにならないよう、おおまかな色（floor だけ）をつける。
   // 座席の列は描かず、スタンドの塊ぜんたいがこの色になる。写真から細かい色が分かったら seat などを足して置き換える
-  L: { floor: 0x8bb58a },
-  M: { floor: 0xc98f8f },
   N: { floor: 0xb59ac9 },
   O: { floor: 0xc9c07f },
   P: { floor: 0x7fc2c0 },
   Q1: { floor: 0xd49a6a },
   Q2: { floor: 0xd4b06a },
   R: { floor: 0x9aa3c9 },
-  S: { floor: 0xc98fb5 },
 };
 
 // スタンドの見た目。sectionId を渡すと、sections の中で ids に合うエリアの指定を上書きした見た目
 //   sections … [{ ids: エリアIDの正規表現, seat・floor・legs・legColor・bench・rearWall（最後列の後ろの壁。false で無し）・parapet（最前列の前の腰壁の高さ。既定 0.6m） }, …]
 function styleOf(standId, sectionId) {
+  if (PLAIN) return undefined;   // 白い模型モード（/web/）：色づけなし
   const s = STAND_STYLE[standId];
   if (!s || sectionId == null || !s.sections) return s;
   const o = s.sections.find((x) => x.ids.test(sectionId));

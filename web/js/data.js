@@ -7,6 +7,8 @@
 // ortho.json … 航空写真の切り分け方（写真そのものは表示を切り替えたときに読む。無くても動く）
 // models/models.json … Blender で作ったモデルの一覧（モデルそのものは models.js が読む。無くても動く）
 
+import { PLAIN } from "./plain.js";
+
 export async function loadAssets(base = "assets/") {
   const optional = (p) => p.then((r) => (r.ok ? r : null)).catch(() => null);
   const [scene, stands, terrainBuf, structures, surroundings, landcoverBuf, ortho, models] = await Promise.all([
@@ -18,7 +20,7 @@ export async function loadAssets(base = "assets/") {
     optional(fetch(base + "landcover.bin")).then((r) => r?.arrayBuffer() ?? null),
     optional(fetch(base + "ortho.json")).then((r) => r?.json() ?? null),
     // ?nomodels を付けると Blender 等のモデルを使わない（差し替える前と負荷を比べるため）
-    new URLSearchParams(globalThis.location?.search ?? "").has("nomodels") ? null
+    PLAIN || new URLSearchParams(globalThis.location?.search ?? "").has("nomodels") ? null
       : optional(fetch(base + "models/models.json")).then((r) => r?.json() ?? null),
   ]);
   const landcover = landcoverBuf ? new Uint8Array(landcoverBuf) : null;

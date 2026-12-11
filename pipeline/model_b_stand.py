@@ -517,11 +517,12 @@ def legs(B, p, q, ground, top):
 
 
 # ── 送電鉄塔 ──
-def pylon(B, c, ground):
-    """四角い鉄塔：4本の脚が上へ細くなり、段ごとに横の材と X の筋かい。上の方に3段の腕（両側）と碍子、てっぺんに架空地線の腕"""
+def pylon(B, c, ground, arms=PYLON_ARMS):
+    """四角い鉄塔：4本の脚が上へ細くなり、段ごとに横の材と X の筋かい。上の方に3段の腕（両側）と碍子、てっぺんに架空地線の腕。
+    arms＝腕の向き（電線に直角。平面のベクトル）"""
     c = np.asarray(c, dtype=np.float64)
     g = float(ground.surface(*c)) - 0.3
-    e = np.asarray(PYLON_ARMS, dtype=np.float64)
+    e = np.asarray(arms, dtype=np.float64)
     e /= np.linalg.norm(e)
     f = np.array([-e[1], e[0]])
     levels = [0, 7, 13, 18, 22.5, 26.5, 30, 33.5, 37, 40.5, PYLON_H]

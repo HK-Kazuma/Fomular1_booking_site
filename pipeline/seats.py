@@ -364,6 +364,11 @@ UPPER_STEPS, UPPER_STEP_RISE = 6, 0.2    # 張り出しの段の数（奥行き�
 # 張り出しの裏（最初の段の下）と同じ高さにそろえる
 UPPER_DECK = UPPER_STEP_RISE + UPPER_SLAB
 
+# グループ席（ボックス）に作りかえた、後ろの列：スタンドの名前 → 列数。
+# S 席は上の 10 列ぶん（奥行き 8m）を、3段のボックス席「S-BOX」にしてある（公式のページ・写真）。
+# その列は席を作らず、段の高さだけを section.box に残す（pipeline/model_s_box.py がボックスの床の高さに使う）
+BOX_ROWS = {"S": 10}
+
 
 # 公式の座席表（pipeline/official/seat_charts.json。official_charts.py が公式PDFから作る）のブロック構成に、エリアと列を合わせる。
 #   ・エリアの数と名前 ＝ 公式のブロック（「Aブロック」など）。幅は公式の1列の最大席数の比で、スタンドの長さを分ける
@@ -602,6 +607,18 @@ def raise_upper_tier(upper, lower, overhang):
     return deck
 
 
+def reserve_box_rows(stand, n):
+    """スタンドの後ろの n 列を、ボックス席にする：席の列から外し、段の高さ（rowTops）を section.box に残す"""
+    for sec in stand["sections"]:
+        keep = max(1, sec["rows"] - n)
+        sec["box"] = {"fromRow": keep, "rows": sec["rows"] - keep, "rowTops": sec["rowTops"][keep:]}
+        sec["rows"] = keep
+        for k in ("rowStart", "rowSeats", "rowTops"):
+            sec[k] = sec[k][:keep]
+        sec["seatsPerRow"] = max(sec["rowSeats"])
+    stand["capacity"] = sum(sum(s["rowSeats"]) for s in stand["sections"])
+
+
 def build_stands(stand_polys, track_pts, terrain, official=True):
     """official … 公式の座席表のブロック構成（official_blocks()）にエリアと列を合わせる（OFFICIAL_SKIP と公式に無いスタンドは除く）。
     False なら今までどおり（OSM の輪郭を約24mごとに切ったエリアと、輪郭に入るだけの列）"""
@@ -666,6 +683,9 @@ def build_stands(stand_polys, track_pts, terrain, official=True):
     for name, (below, overhang) in UPPER_TIER.items():
         if name in by_id and below in by_id:
             raise_upper_tier(by_id[name], by_id[below], overhang)
+    for name, n in BOX_ROWS.items():
+        if name in by_id:
+            reserve_box_rows(by_id[name], n)
     return out
 
 
