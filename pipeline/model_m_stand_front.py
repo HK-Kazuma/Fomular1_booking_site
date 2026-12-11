@@ -13,7 +13,7 @@ Strip の横の向きを逆にしてある。幅は「中心線に沿ってま�
     通路のわきにコンクリートの電柱（スピーカー・照明つき）と電線、照明の鉄塔（写真）。タイヤの切れ目に黄色いクレーン車
   −の側（コーナーの内）
     赤白の縁石（scene.json の縁石の区間）、枯れた芝生（写真）、ロゴを描いた黒い舗装（航空写真の舗装の広場。
-    今は黒く塗り直して白い線でコースの形と字。字は架空の「SPOON CURVE」）、点 950 から先は紺の看板の壁、
+    今は黒く塗り直して白い線で鈴鹿サーキット全体のコースの図と 2 行の字「SUZUKA」「CIRCUIT」）、点 950 から先は紺の看板の壁、
     点 952 のあたりで芝生を横切る管理用の道
   送電鉄塔 … OSM の鉄塔 3 基（M 席の裏・北東・南）と電線
 M 席の座席の色（灰色のベンチ・枯れた芝生の色の床）は js/scene/standStyle.js。
@@ -78,22 +78,29 @@ CRANE_AT = 916.7                    # タイヤの切れ目の黄色いクレー
 GRASS_IN = [(852, 13.0), (860, 13.5), (870, 14.5), (880, 19.0), (890, 24.0), (900, 24.5), (910, 25.5), (920, 26.0),
             (930, 27.0), (935, 29.0), (940, 33.0), (945, 38.0), (947, 40.0)]
 GRASS_END = 947             # ここから先は看板の壁まで芝生
-# 黒い舗装の南西の縁（点 947 から先。航空写真の舗装の縁の線）と、その先の南の縁（平面の座標）
+# 黒い舗装の南西の縁（点 947 から先。航空写真の舗装の縁の線）と、その先の南の縁（平面の座標）。
+# 南の縁はロゴの字の南の端より先まで（写真では舗装は OSM の管理用の道 31 まで続く。その間は L 席の前のモデルの黒い舗装）
 PAVE_EDGE = [(947, 40.0), (950, 39.5), (955, 37.5), (960, 34.0), (966, 31.0)]
-PAVE_SOUTH = [(-905.0, -431.0), (-880.0, -428.0), (-850.0, -427.0), (-822.0, -430.0), (-806.0, -436.0)]
+PAVE_SOUTH = [(-905.0, -431.0), (-894.0, -420.0), (-885.0, -410.0), (-868.0, -402.0), (-852.0, -397.0), (-838.0, -404.0),
+              (-826.0, -418.0), (-815.0, -432.0), (-806.0, -436.0)]
 # 看板の壁（点 950 から先。航空写真の白い壁の線。写真では紺の看板）
 INNER_WALL = [(950, 37.0), (953, 34.5), (957, 29.0), (961, 23.0), (965, 17.5), (968, 14.0), (972, 12.5), (980, 11.5),
               (985, 10.3), (990, 9.3), (995, 8.5)]
 BEHIND_WALL = 8.0           # 看板の壁の裏の芝生の幅（点 966 から先。手前は黒い舗装まで）
 SERVICE_ROAD = ((955, 6.5), (946, 39.0), 4.0)   # 芝生を横切る管理用の道：コースの縁の点 → 黒い舗装の縁の点、幅
 
-# ── ロゴ（黒い舗装に白い線。写真：コースの形の線と、その南に 2 行の字。字は西から東へ読む向き） ──
-LOGO_X = (-934.0, -866.0)   # ロゴの東西の範囲
-LOGO_OUTLINE_Z = (-513.0, -492.0)   # コースの形の線の南北の範囲
-LOGO_LINES = [("SPOON", (-488.0, -477.0)), ("CURVE", (-474.0, -463.0))]   # 字（架空）と、その行の南北の範囲
-OUTLINE_STRETCH = 1.5       # コースの形を東西へ伸ばす上限（写真の線は横長）
+# ── ロゴ（黒い舗装に白い線。M 席からの写真を真上から見た形に直して測った：鈴鹿サーキット全体のコースの図と、
+#    その南西に 2 行の字。字は北西から南東へ読む向きで、字の上は北東＝コースの図の側） ──
+# コースの図：長い向きの両端（北の端がヘアピン・スプーンの側、南の端が 1・2 コーナーの側）、幅。写真の図は横に強くつぶした形（8 の字の輪が
+# 細い棒になり、立体交差のあたりが折れ目になる）なので、縦横の倍率は別々にする
+LOGO_OUTLINE = ((-875.0, -511.0), (-834.0, -432.0), 14.0)
+OUTLINE_BAND = 6.4          # コースの図の帯の幅（白い線はこの帯の縁。写真：太い帯の輪郭）
+OUTLINE_LINE = 1.7          # 白い線の太さ
+LOGO_LINES = [("SUZUKA", (-894.0, -483.0), (-844.5, -429.0)),   # 字と、その行の中心の線の両端
+              ("CIRCUIT", (-902.0, -474.0), (-855.0, -417.0))]
+TEXT_H = 9.5                # 字の高さ
 LOGO_RES = 0.12             # 黒い舗装の画像の 1 ピクセル（m）
-TEXT_STRETCH = 1.4          # 字を横へ伸ばす上限（写真の字は横長）
+TEXT_STRETCH = 1.8          # 字を横へ伸ばす上限（写真の字は横長）
 
 # ── 送電鉄塔（OSM の power=tower）と、腕の向き（電線に直角） ──
 PYLONS = [(-871.0, -643.0), (-1029.0, -520.0), (-1019.0, -340.0)]
@@ -154,24 +161,29 @@ def board_uv(i):
 
 
 # ── ロゴの黒い舗装 ──
-def track_outline(pts, w, h):
-    """コースの形（中心線を平面で）：長い向きを東西に回して、幅 w・高さ h の枠のまん中に入る点の列（枠のまん中が原点）。
-    縦横の比は、東西へ OUTLINE_STRETCH 倍まで伸ばして枠を埋める（裏返しにはしない）"""
+def track_outline(pts):
+    """鈴鹿サーキット全体のコースの図の形（平面）：中心線を LOGO_OUTLINE の枠（長い向きの両端・幅）に回して縮めた点の列。
+    長い向き・幅の向きをそれぞれ枠に合わせる（裏返しにはしない）。1・2 コーナーの側（点 150 のあたり）を枠の終わりの端に向ける"""
+    (ax, az), (bx, bz), width = LOGO_OUTLINE
     q = np.array([[p[0], p[2]] for p in pts])
     q = q - q.mean(0)
     _, _, vt = np.linalg.svd(q, full_matrices=False)
-    a = vt[0] if vt[0][0] >= 0 else -vt[0]                 # 長い向き（東寄りの向きを＋に）
+    a = vt[0]
     rot = np.array([a, [-a[1], a[0]]])                      # 回すだけ（行列式 1）
     q = q @ rot.T
+    if q[150][0] < 0:                                       # 1・2 コーナーの側を長い向きの＋の端に
+        q = -q
     q = q - (q.min(0) + q.max(0)) / 2
     size = q.max(0) - q.min(0)
-    k = min(w / size[0], h / size[1])
-    kx = min(w / size[0], k * OUTLINE_STRETCH)
-    return q * [kx, k]
+    u = np.array([bx - ax, bz - az])
+    length = float(np.linalg.norm(u))
+    u = u / length
+    m = np.array([u, [-u[1], u[0]]])                        # 枠の向きへ回す（行列式 1）
+    return (q * [length / size[0], width / size[1]]) @ m + [(ax + bx) / 2, (az + bz) / 2]
 
 
 def logo_image(poly, pts):
-    """黒い舗装の絵：濃い黒にかすかなむら、白い線でコースの形と2行の字。画像の範囲（x0, z0, x1, z1）も返す"""
+    """黒い舗装の絵：濃い黒にかすかなむら、白い線でコースの図と2行の字。画像の範囲（x0, z0, x1, z1）も返す"""
     x0, z0, x1, z1 = [float(v) for v in poly.bounds]
     w, h = int(np.ceil((x1 - x0) / LOGO_RES)), int(np.ceil((z1 - z0) / LOGO_RES))
     rng = np.random.default_rng(7)
@@ -180,29 +192,41 @@ def logo_image(poly, pts):
     pic = base + np.kron(noise, np.ones((8, 8, 1)))[:h, :w]
     img = Image.fromarray(pic.clip(0, 255).astype(np.uint8))
     d = ImageDraw.Draw(img)
+    white = (236, 236, 230)
     px = lambda x, z: ((x - x0) / LOGO_RES, (z - z0) / LOGO_RES)
-    # コースの形：中心線の両側に白い細い線（太い帯から細い帯を抜いた2本線の輪郭。写真）
-    ox0, ox1 = LOGO_X
-    oz0, oz1 = LOGO_OUTLINE_Z
-    cx, cz = (ox0 + ox1) / 2, (oz0 + oz1) / 2
-    q = track_outline(pts, ox1 - ox0 - 2.4, oz1 - oz0 - 2.4) + [cx, cz]
-    ring = LineString([*q, q[0]]).simplify(0.1)
-    band = ring.buffer(1.2).difference(ring.buffer(0.45))
+    # コースの図：太い帯（中心線を OUTLINE_BAND の幅に）の縁を、帯の内側へ OUTLINE_LINE の太さの白い線で（写真）。
+    # とても小さい穴は帯に埋める。白＝帯の中で、帯を細らせた形の外
+    q = track_outline(pts)
+    band = LineString([*q, q[0]]).simplify(0.15).buffer(OUTLINE_BAND / 2)
+    band = unary_union([Polygon(pg.exterior, [r for r in pg.interiors if Polygon(r).area > 6.0])
+                        for pg in getattr(band, "geoms", [band])])
+    inner = band.buffer(-OUTLINE_LINE)
+    mask = Image.new("L", img.size, 0)
+    dm = ImageDraw.Draw(mask)
+    ring = lambda c: [px(x, z) for x, z in c]
+    for shape, on, off in ((band, 255, 0), (inner, 0, 255)):
+        for pg in getattr(shape, "geoms", [shape]):
+            dm.polygon(ring(pg.exterior.coords), fill=on)
+            for hole in pg.interiors:
+                dm.polygon(ring(hole.coords), fill=off)
     for pg in getattr(band, "geoms", [band]):
-        d.polygon([px(x, z) for x, z in pg.exterior.coords], fill=(236, 236, 230))
         for hole in pg.interiors:
-            d.polygon([px(x, z) for x, z in hole.coords], fill=tuple(int(v) for v in base))
-    # 字（西から東へ読む向き。字の高さ＝行の高さ。横は TEXT_STRETCH 倍まで伸ばして LOGO_X に収め、まん中にそろえる）
-    for text, (tz0, tz1) in LOGO_LINES:
+            dm.polygon(ring(hole.coords), fill=0)
+    img.paste(white, (0, 0), mask)
+    # 字：行の中心の線に沿って（字の上は線の向きの左＝北東）。高さ TEXT_H、横は TEXT_STRETCH 倍まで伸ばして線の長さに収める
+    for text, (sx, sz), (ex, ez) in LOGO_LINES:
         f = signs.font(200)
         l, t, r, b = d.textbbox((0, 0), text, font=f)
         layer = Image.new("L", (r - l + 4, b - t + 4), 0)
         ImageDraw.Draw(layer).text((2 - l, 2 - t), text, font=f, fill=255)
-        th = int((tz1 - tz0) / LOGO_RES)
-        tw = min(int((ox1 - ox0) / LOGO_RES), int(layer.width * th / layer.height * TEXT_STRETCH))
+        length = float(np.hypot(ex - sx, ez - sz))
+        th = int(TEXT_H / LOGO_RES)
+        tw = min(int(length / LOGO_RES), int(layer.width * th / layer.height * TEXT_STRETCH))
         layer = layer.resize((tw, th), Image.BILINEAR)
-        a0 = px((ox0 + ox1) / 2, tz0)
-        img.paste(Image.new("RGB", layer.size, (236, 236, 230)), (int(a0[0] - tw / 2), int(a0[1])), layer)
+        angle = np.degrees(np.arctan2(ez - sz, ex - sx))     # 画像の下＝南なので、時計回りの角
+        layer = layer.rotate(-angle, resample=Image.BICUBIC, expand=True)
+        c = px((sx + ex) / 2, (sz + ez) / 2)
+        img.paste(Image.new("RGB", layer.size, white), (int(c[0] - layer.width / 2), int(c[1] - layer.height / 2)), layer)
     return jpeg(img, 85), (x0, z0, x0 + w * LOGO_RES, z0 + h * LOGO_RES)
 
 

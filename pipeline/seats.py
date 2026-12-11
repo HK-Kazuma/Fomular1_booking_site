@@ -381,6 +381,16 @@ OFFICIAL_STAND = {"D1〜D4": "D", "D5": "D"}
 # 先にモデルの方を直してから、ここから外す
 OFFICIAL_SKIP = {"B1", "B2", "V1", "V2"}
 CUT_STEP = 1.0          # ブロックの切り目を探す間隔(m)
+# 輪郭ごとに公式のブロックを決めて割り当てるスタンド：名前 → 輪郭ごとの (部分の名前, ブロック)。
+# 順は features.EXTRA_STANDS の部分の順（コースの進む向き）。ブロックは部分の中でコースの進む向きに並べる。
+# I 席の公式の座席表（21 ブロック）は略図で、ブロックがどの仮設席かは書いていない。1列の席数・列数のまとまりから：
+#   A〜J（12列。8席が9つと20席の I）… I 席の段（OSM の輪郭の長さ 約54m に 92 席/列 が入る）
+#   AA〜AH（10〜11列）… 2つずつ I-1〜I-4（配置図の4つの仮設席。長さ 12〜16.5m）
+#   AJ〜AL（12列）… I-5
+PART_BLOCKS = {
+    "I": [("I-1", "AA AB"), ("I-2", "AC AD"), ("I-3", "AE AF"), ("I-4", "AG AH"),
+          ("I", "A B C D E F G H I J"), ("I-5", "AJ AK AL")],
+}
 
 
 def official_blocks():
@@ -623,15 +633,23 @@ def build_stands(stand_polys, track_pts, terrain, official=True):
     """official … 公式の座席表のブロック構成（official_blocks()）にエリアと列を合わせる（OFFICIAL_SKIP と公式に無いスタンドは除く）。
     False なら今までどおり（OSM の輪郭を約24mごとに切ったエリアと、輪郭に入るだけの列）"""
     tangents, lefts = _tangents(track_pts)
-    planned = {}                                          # スタンドの名前 → [(切れ端, P, away, ブロック名, 列数), …]
+    planned = {}                                          # スタンドの名前 → [(切れ端, P, away, ブロック名, 列数, 部分の名前), …]
     if official:
         for g, blocks in official_blocks().items():
-            parts = [(n, pts) for n in sorted(stand_polys) if OFFICIAL_STAND.get(n, n) == g and n not in OFFICIAL_SKIP
-                     for pts in stand_polys[n]]
+            names = [n for n in sorted(stand_polys) if OFFICIAL_STAND.get(n, n) == g and n not in OFFICIAL_SKIP]
+            for n in [n for n in names if n in PART_BLOCKS]:
+                # 輪郭ごとに決めたブロックだけで切る
+                if len(PART_BLOCKS[n]) != len(stand_polys[n]):
+                    print(f"  {n}: 輪郭 {len(stand_polys[n])} つと PART_BLOCKS の部分 {len(PART_BLOCKS[n])} つが合わない")
+                for (part, want), pts in zip(PART_BLOCKS[n], stand_polys[n]):
+                    sub = [b for b in blocks if b[0] in want.split()]
+                    for name, piece, P, away, b, rows in official_pieces([(n, pts)], sub, track_pts, tangents, lefts):
+                        planned.setdefault(name, []).append((piece, P, away, b, rows, part))
+            parts = [(n, pts) for n in names if n not in PART_BLOCKS for pts in stand_polys[n]]
             if not parts:
                 continue
             for name, piece, P, away, b, rows in official_pieces(parts, blocks, track_pts, tangents, lefts):
-                planned.setdefault(name, []).append((piece, P, away, b, rows))
+                planned.setdefault(name, []).append((piece, P, away, b, rows, None))
     out = []
     for name in sorted(stand_polys, key=lambda n: (n[0], n)):
         if name in planned:
@@ -646,17 +664,17 @@ def build_stands(stand_polys, track_pts, terrain, official=True):
                     got = split_rectangular(poly, track_pts)            # まっすぐなスタンド：建物の向きのまま
                 else:
                     got = split_along_track(poly, track_pts, tangents, lefts)  # カーブしたスタンド：コースに沿って
-                pieces += [(pc, P, away, None, None) for pc, P, away in got]
+                pieces += [(pc, P, away, None, None, None) for pc, P, away in got]
         # 地面が奥に向かって上がっているスタンド（斜面の観客席）は、段を地面に沿わせる。
         # 平らな所に建つスタンドは、1列ごとに ROW_RISE ずつ高くする（建物としてのスタンド）
-        slopes = [ground_slope(pc, P, away, terrain) for pc, P, away, _, _ in pieces]
+        slopes = [ground_slope(pc, P, away, terrain) for pc, P, away, *_ in pieces]
         hillside = bool(slopes) and float(np.median(slopes)) * C.ROW_DEPTH >= C.HILLSIDE_SLOPE
         min_rise = C.HILLSIDE_RISE if hillside else C.ROW_RISE
         sections = []
         w = AISLE.get(name, 0.0)
         # 24m ごとのエリアは、小さすぎる切れ端を捨てる。公式のブロックは、席が1つでもあれば残す（ブロックの数を変えない）
         small = lambda f, block: sum(f["rowSeats"]) == 0 if block else (sum(f["rowSeats"]) < 20 or f["seatsPerRow"] < 10)
-        for piece, P, away, block, block_rows in pieces:
+        for piece, P, away, block, block_rows, part in pieces:
             # 最初のエリアは右の端（スタンドの端）にも階段。階段を取ると小さすぎるエリアは、階段を減らして残す（形を変えない）
             tries = [(w, w), (w, 0.0), (0.0, 0.0)] if not sections else [(w, 0.0), (0.0, 0.0)]
             for aisle in dict.fromkeys(tries):
@@ -671,6 +689,8 @@ def build_stands(stand_polys, track_pts, terrain, official=True):
             k = len(sections) + 1
             ids = {"id": f"{name}-{block}", "label": f"{block}ブロック", "block": block} if block else \
                   {"id": f"{name}-{k}", "label": f"エリア{k}"}
+            if part and part != name:                     # 仮設席などの部分（I-1 など）
+                ids.update({"label": f"{ids['label']}（{part}）", "part": part})
             f.update({**ids, "footprint": [[round(float(x), 1), round(float(z), 1)] for x, z in piece.exterior.coords[:-1]]})
             sections.append(f)
         total = sum(sum(s["rowSeats"]) for s in sections)

@@ -41,6 +41,14 @@ export const STAND_STYLE = {
   // L：土の斜面の観客席（M 席・N 席から L 席を向いた写真）。薄い灰色の板のベンチを 2m おきの台に載せ、床は土の色。
   // 前の腰壁・後ろの壁は無し（前は壁とタイヤの看板・灰色の金網、その裏から土の斜面。model_l_stand_front.py）
   L: { seat: 0xc4c0b6, bench: true, floor: 0x9f8b69, legs: 2.0, legColor: 0x8a8c88, rearWall: false, parapet: 0 },
+  // I：NISSIN ブレーキヘアピンの出口の外の斜面（I 席の写真から）。青い長いベンチ（2m おきの台に載せる）と、コンクリートの段。
+  // 仮設席 I-1〜I-5（AA〜AL ブロック。pipeline/seats.py の PART_BLOCKS）は足場の段：同じ青いベンチに、灰色の鉄の床
+  I: {
+    seat: 0x3a6fc8, bench: true, floor: 0xa3a19b, legs: 2.0, legColor: 0x8f9aa6,
+    sections: [
+      { ids: /^I-A[A-L]$/, floor: 0x9aa3a3, legColor: 0x7d8790 },
+    ],
+  },
   // 写真がまだ無いスタンド：場所を選ぶときに白いままにならないよう、おおまかな色（floor だけ）をつける。
   // 座席の列は描かず、スタンドの塊ぜんたいがこの色になる。写真から細かい色が分かったら seat などを足して置き換える
   N: { floor: 0xb59ac9 },

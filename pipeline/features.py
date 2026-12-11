@@ -306,9 +306,83 @@ STAND_OUTLINE = {
 }
 
 
+# OSM に名前の無い観客席と、仮設席から作るスタンド。名前 → [(部分の名前, OSM の way ID, 最前列の線, 範囲, 奥行き), …]
+#   最前列の線 … 輪郭の点の番号 (i0, i1)。i0 から i1 へ輪郭をたどった線がコースを向いた辺。コースの進む向きにたどる
+#   範囲       … 最前列の線に沿った (s0, s1) m。None なら輪郭のまま
+#   奥行き     … m。書けば、範囲の両端を結んだ線を最前列にした長方形（足場の仮設席。まっすぐな段）。
+#                None なら、輪郭を範囲の両端で最前列の線に直角に切り出す
+# 部分はコースの進む向きの順（seats.py の PART_BLOCKS が、この順に部分ごとの公式のブロックを割り当てる）。
+# I 席（NISSIN ブレーキヘアピンの出口の外）：公式の観戦エリアマップ・I 席の配置図（I 席と仮設席 I-1〜I-5）・航空写真から。
+#   配置図は北が下（ヘアピンが下）なので、左右・上下を入れかえて航空写真に合わせた
+#   I       … 出口の西の段（航空写真の縞の段。OSM の名前の無い観客席 183999779）
+#   I-1〜4  … ヘアピンの外を回る仮設席。OSM の名前の無い観客席 184105033（コース側の辺の長さ 約94m）に沿って、
+#             ヘアピンの頂点の北（I-1）から南西の端（I-4）まで、配置図の長さ（公式のブロックの1列の席数）で4つ並べる。
+#             奥行きは公式の列数（I-1・I-2 は11列、I-3・I-4 は10列）ぶん。OSM の輪郭（奥行き 約7m）より後ろへ 1〜2m 出る。
+#             I-1 の東（頂点の北東の土の段）は配置図のカメラマンエリアなので席にしない。航空写真では I-2〜4 の所に青いベンチが写る
+#   I-5     … I 席の南（間にサーキットビジョン）の斜面の仮設席。OSM の名前の無い観客席 183999763 のコース側の辺から 21m
+EXTRA_STANDS = {
+    "I": [
+        ("I-1", "184105033", (14, 27), (26.8, 39.7), 9.0),
+        ("I-2", "184105033", (14, 27), (41.2, 55.5), 9.0),
+        ("I-3", "184105033", (14, 27), (57.0, 74.5), 8.2),
+        ("I-4", "184105033", (14, 27), (76.0, 93.5), 8.2),
+        ("I", "183999779", None, None, None),
+        ("I-5", "183999763", (6, 12), (15.0, 36.0), None),
+    ],
+}
+
+
+def _cut_along_front(poly_pts, front, s0, s1, depth=None, reach=30.0):
+    """多角形を、最前列の線 front に沿った s0〜s1 m の範囲で切り出す。
+    depth を渡すと、範囲の両端を結んだ線を最前列にした、奥行き depth m の長方形にする"""
+    import shapely
+    from shapely.geometry import LineString, Polygon
+    poly = Polygon(poly_pts).buffer(0)
+    line = LineString(front)
+
+    def inward(p, n):
+        """最前列の線の点 p から多角形の内（コースから離れる向き）へ向けた n。
+        重心では決めない（ヘアピンを回る三日月形の輪郭は、重心が最前列の線より前＝コースの側に出る）"""
+        return n if shapely.contains_xy(poly, *(p + n * 1.0)) else -n
+
+    def at(s):
+        p = np.array(line.interpolate(s).coords[0])
+        a, b = (np.array(line.interpolate(np.clip(s + d, 0, line.length)).coords[0]) for d in (-1.0, 1.0))
+        t = (b - a) / np.linalg.norm(b - a)
+        return p, inward(p, np.array([-t[1], t[0]]))
+
+    (pa, na), (pb, nb) = at(s0), at(s1)
+    if depth is not None:
+        t = (pb - pa) / np.linalg.norm(pb - pa)
+        n = inward(np.array(line.interpolate((s0 + s1) / 2).coords[0]), np.array([-t[1], t[0]]))
+        return np.array([pa, pb, pb + n * depth, pa + n * depth])
+    band = Polygon([pa - na * 2, pa + na * reach, pb + nb * reach, pb - nb * 2]).buffer(0)
+    part = poly.intersection(band)
+    part = max(getattr(part, "geoms", [part]), key=lambda g: g.area).simplify(0.05)
+    return np.array(part.exterior.coords)[:-1]
+
+
+def extra_stands(osm):
+    """EXTRA_STANDS の多角形：{名前: [多角形(N×2), …]}（部分の順）"""
+    out = {}
+    for name, parts in EXTRA_STANDS.items():
+        for _, wid, edge, span, depth in parts:
+            w = osm["ways"].get(wid)
+            if w is None:
+                print(f"  {name}: OSM の観客席 {wid} が無い")
+                continue
+            ring = np.array([to_local(*osm["nodes"][r]) for r in w["nodes"] if r in osm["nodes"]])[:-1]
+            if span is not None:
+                i0, i1 = edge
+                idx = [k % len(ring) for k in range(i0, i1 + 1 if i1 >= i0 else i1 + len(ring) + 1)]
+                ring = _cut_along_front(ring, ring[idx], *span, depth=depth)
+            out.setdefault(name, []).append(ring)
+    return out
+
+
 def stands(osm):
     """名前のついたスタンドを {名前: [多角形(N×2), ...]} で返す。同じ名前の区画が複数あることもある。
-    STAND_OUTLINE にあるスタンドは、その輪郭に置き換える。"""
+    STAND_OUTLINE にあるスタンドは、その輪郭に置き換える。EXTRA_STANDS（名前の無い観客席・仮設席）も足す。"""
     out = {}
     for w in osm["ways"].values():
         t = w["tags"]
@@ -323,6 +397,8 @@ def stands(osm):
     for name, poly in STAND_OUTLINE.items():
         if name in out:
             out[name] = [np.array(poly)]
+    for name, polys in extra_stands(osm).items():
+        out.setdefault(name, []).extend(polys)
     return out
 
 
