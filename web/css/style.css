@@ -356,3 +356,24 @@ body[data-step="seat"] .photo-toggle { top: 132px; }
 @media (max-width: 760px) {
   .hud-guide { top: 118px; left: 8px; right: 8px; width: auto; max-height: 34vh; padding: 12px 14px; }
 }
+
+/* ── カメラワーク（オープニング）中：文字を消して景色だけ見せる ─────── */
+.hero-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+body.is-shot .hero,
+body.is-shot .topbar,
+body.is-shot .photo-toggle,
+body.is-shot #labels { opacity: 0; pointer-events: none; transition: opacity .6s; }
+
+/* ── 見え方の確認（?shots・?sheet・?check。ui/review.js） ─────── */
+.review {
+  position: fixed; inset: 16px; z-index: 50; overflow: auto; padding: 16px;
+  background: rgba(20, 24, 28, .92); color: #f1f3f2; border-radius: 12px; font-size: 13px;
+}
+.review-head { display: flex; justify-content: space-between; margin-bottom: 12px; }
+.review-head span { opacity: .6; }
+.review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.review-grid figure { margin: 0; }
+.review-grid canvas { width: 100%; height: auto; display: block; border-radius: 6px; }
+.review-grid figcaption { margin-top: 4px; opacity: .8; font-variant-numeric: tabular-nums; }
+.review-log { white-space: pre-wrap; font-size: 12px; margin: 12px 0 0; }
+.review-side { inset: 16px auto 16px 16px; width: 440px; background: rgba(20, 24, 28, .82); }

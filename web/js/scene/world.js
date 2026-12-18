@@ -9,47 +9,50 @@
 //   ・描くのは最大60コマ/秒。操作していないときは30、しばらく触らない・別の窓を見ているときは15〜10
 //   ・影は「影の範囲が変わったとき」だけ描き直す（＋観覧車のために2秒ごと）
 //   ・AO はカメラが止まっているあいだは前の結果を使い回す（重ねる処理だけ毎回）
+//
+// 光・色・トーン・画質の数値は assets/look.json（js/scene/look.js）に置く。ここには数値を書かない
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { resolveLook, color } from "./look.js";
 
-export const PAPER = 0xe4e6e3;
-// 空の画像（HDRI）：Poly Haven「Kloofendal 43° Clear (Pure Sky)」1k、CC0。assets/env/README.md 参照。
-// 読めなかったとき・?env=0 のときは、従来の空色ライト（HemisphereLight）と紙色の背景のまま
-const ENV_URL = "assets/env/sky_1k.hdr";
+// 空の画像（HDRI）：look.json の light.env。読めなかったとき・?env=0 のときは、空色ライト（HemisphereLight）と紙色の背景のまま
 const ENV_ON = new URLSearchParams(location.search).get("env") !== "0";
-const ENV_INTENSITY = 0.7;   // 環境光の強さ（scene.environmentIntensity）
-const HEMI_WITH_ENV = 0.45;  // 空の画像があるときは、全体を均一に照らす空色ライトを弱める
-const HEMI_FALLBACK = 1.6;
-const SUN_DIR = new THREE.Vector3(-0.55, 0.78, 0.3).normalize();
 
-export function createWorld(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "default" });
-  const dpr = Math.min(window.devicePixelRatio, 1.75);
+export function createWorld(canvas, look = resolveLook(null)) {
+  const L = look.light, R = look.render, Q = look.q;
+  const SUN_DIR = new THREE.Vector3(...L.sun.dir).normalize();
+  // 画面の縁のギザギザは、仕上げ（composer）の途中の絵で MSAA をかけて消す。
+  // composer を通すと renderer の antialias は効かないので、画面に直接描くときの分だけにする
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.msaa === 0, powerPreference: "default" });
+  // 画質（look.json の quality）：draft は半分の大きさ、final は発表・録画用
+  const dpr = Q.pixelRatio >= 1 ? Math.min(window.devicePixelRatio, Q.pixelRatio) : window.devicePixelRatio * Q.pixelRatio;
   renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;   // 必要なときだけ needsUpdate で描き直す
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  // トーンマップ：既定は Neutral（色相と彩度を変えずに明るい所だけ丸める。Blender の「Standard」に近い）。
+  // ACES は全体がくすんで黄ばむので、HEX で決めた色がそのまま出ない
+  renderer.toneMapping = look.toneMapping;
+  renderer.toneMappingExposure = R.exposure;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.info.autoReset = false;          // 1コマぶん（影・AO・仕上げを含む）をまとめて数える（計測用）
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(PAPER);
-  scene.fog = new THREE.Fog(PAPER, 6000, 15000);
+  scene.background = color(R.background);
+  scene.fog = new THREE.Fog(color(R.fog.color), R.fog.near, R.fog.far);
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.3, 20000);
   let forceRedraw = true;   // 次のコマで影とAOを必ず描き直す
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xc2c6c1, HEMI_FALLBACK);
+  const hemi = new THREE.HemisphereLight(color(L.hemi.sky), color(L.hemi.ground), L.hemi.intensity);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfffcf5, 2.6);
+  const sun = new THREE.DirectionalLight(color(L.sun.color), L.sun.intensity);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 6000;
   scene.add(sun, sun.target);
@@ -77,12 +80,14 @@ export function createWorld(canvas) {
   setShadowFocus(new THREE.Vector3(), 1500);
 
   // ── 後処理（AO） ──
-  const composer = new EffectComposer(renderer);
+  // 途中の絵は HalfFloat（明るい所を飛ばさずにトーンマップへ渡す）＋ MSAA
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Q.msaa });
+  const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(dpr);
   composer.addPass(new RenderPass(scene, camera));
   const ao = new GTAOPass(scene, camera, 1, 1);
   ao.output = GTAOPass.OUTPUT.Default;
-  ao.blendIntensity = 0.9;
+  ao.blendIntensity = L.ao.intensity;
   // 透ける物（金網など userData.noAO）は、陰の計算では無いものとして扱う。
   // そうしないと網が板として扱われ、向こう側の陰が消えて縁に黒いにじみが出る
   const hideForAo = ao.overrideVisibility.bind(ao);
@@ -114,8 +119,8 @@ export function createWorld(canvas) {
     if (Math.abs(r - aoRadius) / Math.max(aoRadius, 0.01) < 0.08) return;
     aoRadius = r;
     forceRedraw = true;
-    ao.updateGtaoMaterial({ radius: r, distanceExponent: 1.6, thickness: r * 1.2, scale: 1.0, samples: 16, screenSpaceRadius: false });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    ao.updateGtaoMaterial({ radius: r, distanceExponent: 1.6, thickness: r * 1.2, scale: 1.0, samples: Q.aoSamples, screenSpaceRadius: false });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: Q.aoSamples });
   }
   setAoScale(2000);
 
@@ -242,13 +247,13 @@ export function createWorld(canvas) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     try {
       const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 10000));
-      const hdr = await Promise.race([new RGBELoader().loadAsync(ENV_URL), timeout]);
+      const hdr = await Promise.race([new RGBELoader().loadAsync(L.env.url), timeout]);
       hdr.mapping = THREE.EquirectangularReflectionMapping;
       scene.environment = pmrem.fromEquirectangular(hdr).texture;
-      scene.environmentIntensity = ENV_INTENSITY;
+      scene.environmentIntensity = L.env.intensity;
       scene.background = scene.environment;
-      scene.backgroundIntensity = 1.0;
-      hemi.intensity = HEMI_WITH_ENV;
+      scene.backgroundIntensity = L.env.backgroundIntensity;
+      hemi.intensity = L.hemi.withEnv;   // 空の画像があるときは、全体を均一に照らす空色ライトを弱める
       hdr.dispose();
     } catch (err) {
       console.warn("空の画像（HDRI）を読めなかったので、従来のライトで表示します", err);
@@ -306,7 +311,7 @@ export function createWorld(canvas) {
   });
 
   return {
-    renderer, scene, camera, sun,
+    renderer, scene, camera, sun, composer, look,
     onFrame: (fn) => frameFns.add(fn),
     onRendered: (fn) => { renderedFns.add(fn); return () => renderedFns.delete(fn); },
     wake,                                        // しばらく60コマ/秒で描く（演出・操作中）
