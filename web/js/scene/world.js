@@ -14,8 +14,16 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 
 export const PAPER = 0xe4e6e3;
+// 空の画像（HDRI）：Poly Haven「Kloofendal 43° Clear (Pure Sky)」1k、CC0。assets/env/README.md 参照。
+// 読めなかったとき・?env=0 のときは、従来の空色ライト（HemisphereLight）と紙色の背景のまま
+const ENV_URL = "assets/env/sky_1k.hdr";
+const ENV_ON = new URLSearchParams(location.search).get("env") !== "0";
+const ENV_INTENSITY = 0.7;   // 環境光の強さ（scene.environmentIntensity）
+const HEMI_WITH_ENV = 0.45;  // 空の画像があるときは、全体を均一に照らす空色ライトを弱める
+const HEMI_FALLBACK = 1.6;
 const SUN_DIR = new THREE.Vector3(-0.55, 0.78, 0.3).normalize();
 
 export function createWorld(canvas) {
@@ -27,6 +35,7 @@ export function createWorld(canvas) {
   renderer.shadowMap.autoUpdate = false;   // 必要なときだけ needsUpdate で描き直す
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.info.autoReset = false;          // 1コマぶん（影・AO・仕上げを含む）をまとめて数える（計測用）
 
   const scene = new THREE.Scene();
@@ -36,7 +45,8 @@ export function createWorld(canvas) {
   const camera = new THREE.PerspectiveCamera(35, 1, 0.3, 20000);
   let forceRedraw = true;   // 次のコマで影とAOを必ず描き直す
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xc2c6c1, 1.6));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xc2c6c1, HEMI_FALLBACK);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfffcf5, 2.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
@@ -225,10 +235,33 @@ export function createWorld(canvas) {
     for (const m of [ao.gtaoMaterial, ao.pdMaterial, ao.copyMaterial, ao.blendMaterial]) quads.add(new THREE.Mesh(geo, m));
     return compileAs(quads, () => null, quads).finally(() => geo.dispose());
   }
+  // 空の画像を読み、反射・環境光（scene.environment）と空の背景にする。失敗したら何も変えない（従来のライトのまま）。
+  // シェーダーの組み立て（prepare）より前に済ませる：後から環境を足すと、全部の材質が組み直しになって固まるため
+  async function loadEnvironment() {
+    if (!ENV_ON) return;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    try {
+      const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 10000));
+      const hdr = await Promise.race([new RGBELoader().loadAsync(ENV_URL), timeout]);
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      scene.environment = pmrem.fromEquirectangular(hdr).texture;
+      scene.environmentIntensity = ENV_INTENSITY;
+      scene.background = scene.environment;
+      scene.backgroundIntensity = 1.0;
+      hemi.intensity = HEMI_WITH_ENV;
+      hdr.dispose();
+    } catch (err) {
+      console.warn("空の画像（HDRI）を読めなかったので、従来のライトで表示します", err);
+    } finally {
+      pmrem.dispose();
+    }
+  }
+
   // 起動時は、組み立て終わるまで描かない（最初のコマで全部を一度に組み立てると、画面が長く固まる）
   let held = false;
   async function prepare() {
     held = true;
+    await loadEnvironment();
     try {
       await Promise.all([compile(scene), compilePasses()]);
     } catch (err) {
