@@ -1,0 +1,24 @@
+{
+  "_meta": {
+    "about": "ゲートから席までのルート（形だけ）。点は ?pick で地面を Shift+クリックして作る（[x, z]、単位 m）。坂と確認度は seats_V_B_C_final.json の terrain（leg でこの legs と結ぶ）にだけ書く",
+    "direction": "legs の点は「行き」の向き（ゲート側 → 席側）に並べる。帰りのルートは作らない方針"
+  },
+  "gates": {
+    "main": { "name": "メインゲート", "point": null },
+    "turn1": { "name": "1コーナーゲート", "point": null }
+  },
+  "legs": {
+    "main-gpsq": { "name": "メインゲート〜GPスクエア", "points": [] },
+    "gpsq-v": { "name": "GPスクエア〜V席背面", "points": [] },
+    "gpsq-a": { "name": "GPスクエア〜A席裏", "points": [] },
+    "a-b": { "name": "A席裏〜B席裏", "points": [] },
+    "turn1-b": { "name": "1コーナーゲート〜B席裏", "points": [] },
+    "turn1-v": { "name": "1コーナーゲート〜V席背面", "points": [] },
+    "b-c": { "name": "B席裏〜C席裏", "points": [] }
+  },
+  "routes": {
+    "V": { "main": ["main-gpsq", "gpsq-v"], "turn1": ["turn1-v"] },
+    "B": { "main": ["main-gpsq", "gpsq-a", "a-b"], "turn1": ["turn1-b"] },
+    "C": { "main": ["main-gpsq", "gpsq-a", "a-b", "b-c"], "turn1": ["turn1-b", "b-c"] }
+  }
+}

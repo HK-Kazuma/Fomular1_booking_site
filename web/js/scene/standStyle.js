@@ -49,9 +49,10 @@ export const STAND_STYLE = {
       { ids: /^I-A[A-L]$/, floor: 0x9aa3a3, legColor: 0x7d8790 },
     ],
   },
-  // H：110R からヘアピンへ下る道の外の仮設席（足場の段。H 席の写真から）。青い長いベンチ（2m おきの灰色の台に載せる）と、
-  // 緑に塗った鉄の床。前と後ろは透ける灰色の鉄の手すりなので、塗りつぶしの腰壁・後ろの壁は無し（`parapet: 0`・`rearWall: false`）
-  H: { seat: 0x2f66cc, bench: true, floor: 0x62a882, legs: 2.0, legColor: 0x8f9aa6, rearWall: false, parapet: 0 },
+  // H：110R からヘアピンへの道の東の斜面に建つ仮設席（足場の段。H 席の写真から）。青い長いベンチ（2m おきの灰色の台に載せる）と、
+  // 緑に塗った鉄の床。段は足場で持ち上げた薄い床（pipeline/seats.py の SCAFFOLD）。前・横・後ろは透ける銀色の手すり
+  // （pipeline/model_h_stand.py）なので、塗りつぶしの腰壁・後ろの壁・ブロックの境の仕切りは無し（`parapet: 0`・`rearWall: false`・`sideWalls: false`）
+  H: { seat: 0x2a62cf, bench: true, floor: 0x5fa784, legs: 2.0, legColor: 0x9aa2a8, rearWall: false, parapet: 0, sideWalls: false },
   // 写真がまだ無いスタンド：場所を選ぶときに白いままにならないよう、おおまかな色（floor だけ）をつける。
   // 座席の列は描かず、スタンドの塊ぜんたいがこの色になる。写真から細かい色が分かったら seat などを足して置き換える
   N: { floor: 0xb59ac9 },
@@ -63,7 +64,8 @@ export const STAND_STYLE = {
 };
 
 // スタンドの見た目。sectionId を渡すと、sections の中で ids に合うエリアの指定を上書きした見た目
-//   sections … [{ ids: エリアIDの正規表現, seat・floor・legs・legColor・bench・rearWall（最後列の後ろの壁。false で無し）・parapet（最前列の前の腰壁の高さ。既定 0.6m） }, …]
+//   sections … [{ ids: エリアIDの正規表現, seat・floor・legs・legColor・bench・rearWall（最後列の後ろの壁。false で無し）・parapet（最前列の前の腰壁の高さ。既定 0.6m）・
+//                sideWalls（列の左右の端の低い仕切りの壁。false で無し） }, …]
 function styleOf(standId, sectionId) {
   if (PLAIN) return undefined;   // 白い模型モード（/web/）：色づけなし
   const s = STAND_STYLE[standId];
@@ -92,3 +94,4 @@ export const isBench = (standId, sectionId) => styleOf(standId, sectionId)?.benc
 
 export const hasRearWall = (standId, sectionId) => styleOf(standId, sectionId)?.rearWall !== false;
 export const parapetHeight = (standId, sectionId) => styleOf(standId, sectionId)?.parapet ?? 0.6;
+export const hasSideWalls = (standId, sectionId) => styleOf(standId, sectionId)?.sideWalls !== false;

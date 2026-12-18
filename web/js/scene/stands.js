@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getSeatSpec } from "../booking/seatGeometry.js";
-import { seatColor, floorColor, isBench, hasRearWall, parapetHeight } from "./standStyle.js";
+import { seatColor, floorColor, isBench, hasRearWall, parapetHeight, hasSideWalls } from "./standStyle.js";
 
 const COLORS = {
   normal: new THREE.Color(0xd5d8d5),
@@ -14,7 +14,7 @@ const COLORS = {
 // 1m の箱（三角形ごとに頂点を分けた形）。段や壁はこれを伸ばして置く
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
 
-function sectionGeometry(section, rearWall = true, parapet = 0.6) {
+function sectionGeometry(section, rearWall = true, parapet = 0.6, sideWalls = true) {
   const spec = getSeatSpec();
   const [ox, , oz] = section.origin;
   const [ux, uz] = section.u;
@@ -83,9 +83,11 @@ function sectionGeometry(section, rearWall = true, parapet = 0.6) {
       place(s1 - s0, tops[k] - under(tops[k]), spec.rowDepth, (s0 + s1) / 2, b, (tops[k] + under(tops[k])) / 2);
     }
     // 左右の手すり壁（厚み20cm、段の上35cm〜下50cm）。地面まで伸ばすと斜面で板が林立して見えるので短くする。
-    // 階段があれば、その外側（となりのエリアとの境）に
-    place(0.2, 0.85, spec.rowDepth, a0 - w0 - 0.1, b, tops[0] - 0.075);
-    place(0.2, 0.85, spec.rowDepth, a1 + w1 + 0.1, b, tops[tops.length - 1] - 0.075);
+    // 階段があれば、その外側（となりのエリアとの境）に。standStyle.js の sideWalls: false なら無し（床が端から端までつながる足場の段）
+    if (sideWalls) {
+      place(0.2, 0.85, spec.rowDepth, a0 - w0 - 0.1, b, tops[0] - 0.075);
+      place(0.2, 0.85, spec.rowDepth, a1 + w1 + 0.1, b, tops[tops.length - 1] - 0.075);
+    }
   }
   // 最前列の前の腰壁（コースとの仕切り。階段の前も）。parapet＝最前列の段の上の高さ（standStyle.js。0 なら段と同じ高さの前の面だけ）
   {
@@ -188,7 +190,8 @@ export function createStands({ stands }) {
     for (const section of stand.sections) {
       const floor = floorColor(stand.id, section.id);
       const mat = new THREE.MeshStandardMaterial({ color: (floor ?? COLORS.normal).clone(), roughness: 0.9 });
-      const mesh = new THREE.Mesh(sectionGeometry(section, hasRearWall(stand.id, section.id), parapetHeight(stand.id, section.id)), mat);
+      const mesh = new THREE.Mesh(sectionGeometry(section, hasRearWall(stand.id, section.id), parapetHeight(stand.id, section.id),
+        hasSideWalls(stand.id, section.id)), mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData = { standId: stand.id, sectionId: section.id };

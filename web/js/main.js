@@ -12,9 +12,12 @@ import { createSurroundings } from "./scene/surroundings.js";
 import { createOrthoOverlay } from "./scene/ortho.js";
 import { createModels } from "./scene/models.js";
 import { createStats } from "./ui/stats.js";
+import { PICK, createPicker } from "./ui/pick.js";
 import { createRig } from "./camera/rig.js";
 import { createLabels } from "./ui/labels.js";
-import { mapPanel, ticketPanel, yen } from "./ui/panel.js";
+import { mapPanel, ticketPanel, guideCard, yen } from "./ui/panel.js";
+import { toGuide, guideSummary, defaultGate } from "./booking/guide.js";
+import { createRouteLine, routeFrame } from "./scene/routes.js";
 import { openModal, closeModal, cartHtml, doneHtml } from "./ui/modal.js";
 import { setSeatSpec, getSeatSpec, seatPosition, eyePosition, sectionSize, seatLabel } from "./booking/seatGeometry.js";
 import { isSold, availableInSection } from "./booking/availability.js";
@@ -52,6 +55,10 @@ const models = createModels(data, world, structures);
 world.scene.add(models.group);
 createCars(world, track.path);
 const rig = createRig(world, canvas);
+// 開発用：?pick のとき、ルートの点を地面に置ける（ui/pick.js）
+// 席までのルート線（席からの眺めの画面で「ルートを3Dで見る」を押したときだけ出す）
+const routeLine = createRouteLine(world, data.groundHeight);
+const picker = PICK ? createPicker({ world, terrain, groundHeight: data.groundHeight, routes: data.routes }) : null;
 // 部品の名前（描画の負荷の計測で、部品ごとに数えるため）。名前の無い物（車・席など）は「その他」
 terrain.name = "地形";
 track.group.name = "コース";
@@ -197,13 +204,60 @@ const MOTION_REDUCED = () => window.matchMedia?.("(prefers-reduced-motion: reduc
 
 function renderPanel() {
   const { st, stand, section } = current();
-  if (st.step === "map") panel.innerHTML = mapPanel(data.stands);
+  if (st.step === "map") panel.innerHTML = mapPanel(data.stands, routeSummary);
   else if (["area", "stand", "row"].includes(st.step)) {
     const keep = panel.querySelector(".ticket-body")?.scrollTop ?? 0;
     panel.innerHTML = ticketPanel(stand, section, st);
     const body = panel.querySelector(".ticket-body");
     if (body) body.scrollTop = keep;
   }
+}
+
+// ── 席までの行き方 ──
+// スタンド一覧の1行（データの無いスタンドは null）。中身は変わらないので1回だけ作る
+const summaryCache = new Map();
+function routeSummary(standId) {
+  if (!data.seatGuides) return null;
+  if (!summaryCache.has(standId)) summaryCache.set(standId, guideSummary(data.seatGuides, standId));
+  return summaryCache.get(standId);
+}
+
+// いまの席・ゲートの行き方（guide.js の toGuide）と、線に描くルート（ゲート → 席）
+function currentGuide() {
+  const { st, stand } = current();
+  const guide = data.seatGuides && stand ? toGuide(data.seatGuides, data.routes, stand.id, st.gate ?? undefined) : null;
+  return { guide, route: guide?.route ?? null };
+}
+
+function renderGuide() {
+  const el = document.getElementById("hud-guide");
+  const st = store.getState();
+  el.hidden = st.step !== "seat" || !data.seatGuides;
+  if (el.hidden) return;
+  const { guide, route } = currentGuide();
+  const keep = el.scrollTop;
+  el.innerHTML = guideCard(guide, st, !!routeFrame(route, data.groundHeight));
+  el.scrollTop = keep;
+}
+
+// ルート線の出し入れ（状態 → 3D）。席からの眺めの画面で routeView のときだけ
+// 上空から見ているあいだは、右の行き方のカードと下の席のカードに線が隠れないように、画面の中心をずらす
+function syncRouteLine(st, prev) {
+  if (st.step === "seat" && st.routeView) routeLine.show(currentGuide().route);
+  else routeLine.hide();
+  if (st.step === "seat" && (st.routeView !== prev.routeView || st.step !== prev.step)) {
+    if (!st.routeView) world.setViewShift(0, 0);
+    else if (MOBILE()) world.setViewShift(0, 0);   // スマホは上下ともカードがあるので、ずらさない
+    else world.setViewShift(190, 110);
+  }
+}
+
+// ルート全体が見える上空へ
+function flyToRoute() {
+  const f = routeFrame(currentGuide().route, data.groundHeight);
+  if (!f) return false;
+  rig.flyToOrbit({ target: f.target, radius: f.radius, polar: 0.45, drone: true, limits: { maxPolar: 1.1, minDistance: 60, maxDistance: 3500 } });
+  return true;
 }
 
 function renderHud() {
@@ -232,6 +286,8 @@ store.subscribe((st, prev) => {
   if (st.cart !== prev.cart) renderCartCount();
   renderPanel();
   renderHud();
+  renderGuide();
+  syncRouteLine(st, prev);
   paintScene();
 });
 
@@ -407,8 +463,16 @@ function pickSeat(seat) {
   hover.seat = null;
   tooltip.hidden = true;
   viewed = null;
-  store.update({ step: "seat", seat });
+  const gate = data.seatGuides ? defaultGate(data.seatGuides, st.standId) : null;
+  store.update({ step: "seat", seat, gate, guideTab: "go", routeView: false });
   flyTicket(fromRect);
+  flyToSeat();
+}
+
+// 選んだ席の目の位置へ（席を選んだとき・ルートの上空から戻るとき）
+function flyToSeat() {
+  const { st, section } = current();
+  const seat = st.seat;
   const e = eyePosition(section, st.row, seat);
   const eye = new THREE.Vector3(e.x, e.y, e.z);
   // 一番近いコースの地点を見る
@@ -552,6 +616,15 @@ document.addEventListener("click", (e) => {
     const err = store.addToCart(stand, section.id, st.row, st.seat);
     if (err) document.getElementById("hud-meta").textContent = err;
   }
+  else if (a === "guide-tab") store.update({ guideTab: el.dataset.tab });
+  else if (a === "pick-gate") {
+    store.update({ gate: el.dataset.gate });
+    if (store.getState().routeView && !flyToRoute()) store.update({ routeView: false });
+  }
+  else if (a === "toggle-route") {
+    if (store.getState().routeView) { store.update({ routeView: false }); flyToSeat(); }
+    else if (flyToRoute()) store.update({ routeView: true });
+  }
   else if (a === "open-cart") openModal(cartHtml(data.sectionIndex));
   else if (a === "close") closeModal();
   else if (a === "close-and-map") goMap();
@@ -606,4 +679,4 @@ world.prepare().then(() => {
 });
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, world, photo, models, stats, pickStand, pickArea, pickRow, pickSeat, goMap };
+window.gridview = { store, rig, data, world, photo, models, stats, picker, routeLine, pickStand, pickArea, pickRow, pickSeat, goMap };

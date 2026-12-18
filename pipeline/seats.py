@@ -364,6 +364,17 @@ UPPER_STEPS, UPPER_STEP_RISE = 6, 0.2    # 張り出しの段の数（奥行き�
 # 張り出しの裏（最初の段の下）と同じ高さにそろえる
 UPPER_DECK = UPPER_STEP_RISE + UPPER_SLAB
 
+# 足場の仮設席：段を地面に沿わせず、1列ごとに一定の高さ（rise）ずつ上がる鉄の床を、足場で持ち上げる。名前 → (rise, clear, deck)。
+#   rise  … 1列の上がり(m)。全部のブロックで同じ高さの段にする（写真：1枚の床が端から端までつながる）
+#   clear … どの列も、その列の下の地面の一番高い所よりこれだけ上（最前列の高さは、これを満たす一番低い高さ）
+#   deck  … 段は列の上面からこの厚さだけ（stands.js が section.deckDepth を見て、地面まで埋めずに床の厚さで止める）。
+#           1列の上がりより厚くして、段と段のあいだの立ち上がりにすき間を作らない
+# H 席（斜面に建つ足場の段。H 席の写真）：地面は国土地理院の標高（斜面がガードレールのすぐ裏から上がる。
+# 整地したサイトの地形ではない。model_h_stand.py が同じ標高で斜面を作る）。最前列は斜面の上 約1〜2m、
+# 最後列の後ろの通路は裏の平らな所より 約1.2m 上（後ろへ下りる階段）。
+# 足場・手すり・横の階段・後ろの通路は pipeline/model_h_stand.py
+SCAFFOLD = {"H": (0.40, 0.3, 0.5)}
+
 # グループ席（ボックス）に作りかえた、後ろの列：スタンドの名前 → 列数。
 # S 席は上の 10 列ぶん（奥行き 8m）を、3段のボックス席「S-BOX」にしてある（公式のページ・写真）。
 # その列は席を作らず、段の高さだけを section.box に残す（pipeline/model_s_box.py がボックスの床の高さに使う）
@@ -617,6 +628,24 @@ def raise_upper_tier(upper, lower, overhang):
     return deck
 
 
+def scaffold_tiers(stand, terrain, rise, clear, deck):
+    """足場の仮設席（SCAFFOLD）：全部のブロックの段を、同じ高さから1列ごとに rise ずつ上げる。
+    最前列の高さは、どの列もその下の地面より clear 以上 上になる一番低い高さ。段の厚さは deck"""
+    need = -np.inf
+    for sec in stand["sections"]:
+        o, u, v = np.array(sec["origin"])[[0, 2]], np.array(sec["u"]), np.array(sec["v"])
+        a = np.linspace(0.0, sec["width"], 12)
+        for r in range(sec["rows"]):
+            b = np.array([r, r + 0.5, r + 1.0]) * C.ROW_DEPTH
+            p = (o + a[:, None, None] * u + b[None, :, None] * v).reshape(-1, 2)
+            need = max(need, float(np.max(terrain.height_at(p[:, 0], p[:, 1]))) + clear - r * rise)
+    for sec in stand["sections"]:
+        sec["rowTops"] = [[round(need + r * rise, 2)] * len(tops) for r, tops in enumerate(sec["rowTops"])]
+        sec["deckDepth"] = round(deck, 2)
+    stand["scaffold"] = {"rise": rise, "deck": deck}
+    return need
+
+
 def reserve_box_rows(stand, n):
     """スタンドの後ろの n 列を、ボックス席にする：席の列から外し、段の高さ（rowTops）を section.box に残す"""
     for sec in stand["sections"]:
@@ -703,6 +732,9 @@ def build_stands(stand_polys, track_pts, terrain, official=True):
     for name, (below, overhang) in UPPER_TIER.items():
         if name in by_id and below in by_id:
             raise_upper_tier(by_id[name], by_id[below], overhang)
+    for name, (rise, clear, deck) in SCAFFOLD.items():
+        if name in by_id:
+            scaffold_tiers(by_id[name], terrain, rise, clear, deck)
     for name, n in BOX_ROWS.items():
         if name in by_id:
             reserve_box_rows(by_id[name], n)
@@ -731,6 +763,9 @@ def main():
             u = s["upper"]
             print(f"  {s['id']}: 2階席（{u['over']} の上へ {u['overhang']}m 張り出し、最前列の段 {s['sections'][0]['rowTops'][0][0]}m、"
                   f"張り出しの下の {u['over']} の段の一番上 {u['lowerTop']}m）")
+        if "scaffold" in s:
+            tops = s["sections"][0]["rowTops"]
+            print(f"  {s['id']}: 足場の段（最前列 {tops[0][0]}m・最後列 {tops[-1][0]}m・1列 {s['scaffold']['rise']}m）")
         if "official" in s:
             print(f"  {s['id']}: 公式 {s['official']} のブロック {len(s['sections'])}・最大 {max(x['rows'] for x in s['sections'])}列・"
                   f"{s['capacity']:,}席")

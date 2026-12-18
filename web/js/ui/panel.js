@@ -22,7 +22,8 @@ function dayPicker() {
   </div>`;
 }
 
-export function mapPanel(stands) {
+// routeSummary(standId) … 席までの行き方の1行（guide.js の guideSummary）。データの無いスタンドは null
+export function mapPanel(stands, routeSummary = () => null) {
   const sorted = [...stands].sort((a, b) => b.price - a.price);
   return `
     <h2>どのあたりで観ますか</h2>
@@ -31,7 +32,8 @@ export function mapPanel(stands) {
     <ul class="stand-list">
       ${sorted.map((s) => `<li><button type="button" data-action="pick-stand" data-stand="${esc(s.id)}">
         <span class="stand-code">${esc(s.id)}</span>
-        <span><strong>${esc(s.name)}</strong><br><span class="stand-desc">${esc(s.corner)}付近　空席 ${yen(standAvailability(s))}</span></span>
+        <span><strong>${esc(s.name)}</strong><br><span class="stand-desc">${esc(s.corner)}付近　空席 ${yen(standAvailability(s))}</span>${
+          routeSummary(s.id) ? `<br><span class="stand-route">行き方：${esc(routeSummary(s.id))}</span>` : ""}</span>
         <span class="price">¥${yen(priceFor(s))}</span>
       </button></li>`).join("")}
     </ul>`;
@@ -105,4 +107,53 @@ function ticketBody(stand, section, st) {
     <div class="track-side"><span>左</span><span>コースを向いて</span><span>右</span></div>
     <div class="seat-strip">${seats.join("")}</div>
     <p class="tip">席を選ぶと、チケットがその席からの眺めへ飛んでいきます。</p>`;
+}
+
+// ── 席までの行き方（席からの眺めの画面の右のカード。行く／観る。帰りは作らない方針）──
+// guide … guide.js の toGuide の結果（null ならこのスタンドはまだ調べていない）
+// st … 状態（guideTab・routeView）／ canDraw … ルート線を引ける点が routes.json にあるか
+const TABS = [["go", "行く"], ["see", "観る"]];
+
+function guideRow(r) {
+  const src = r.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>${
+    s.updatedFor ? `（${esc(s.updatedFor)}）` : ""}`).join("・");
+  return `<li${r.kind ? ` class="slope-${r.kind}"` : ""}>
+    <div class="guide-label">${esc(r.label)}${r.badges.map((b) => `<span class="badge badge-${b.key}">${esc(b.label)}</span>`).join("")}</div>
+    <div class="guide-text">${esc(r.text)}</div>
+    ${r.note ? `<div class="guide-note">${esc(r.note)}</div>` : ""}
+    ${src ? `<div class="guide-src">出典：${src}</div>` : ""}
+  </li>`;
+}
+
+export function guideCard(guide, st, canDraw) {
+  if (!guide) {
+    return `<h3 class="guide-title">席までの行き方</h3>
+      <p class="guide-empty">このスタンドの行き方は準備中です（いまはV1・V2・B2・C席に対応）。</p>`;
+  }
+  const tab = st.guideTab ?? "go";
+  const route = guide.route;
+  // 「観る」タブでは線のボタンを出さない（ただし上空にいるときは戻るボタンだけ出す）
+  const showRoute = tab !== "see" || st.routeView;
+  const routeBtn = st.routeView
+    ? `<button class="btn" type="button" data-action="toggle-route">席からの眺めに戻る</button>`
+    : `<button class="btn btn-primary" type="button" data-action="toggle-route" ${canDraw ? "" : "disabled"}>ルートを3Dで見る</button>`;
+  const missing = route?.missing.length && canDraw
+    ? `<p class="guide-note">線を引けていない区間：${route.segments.filter((s) => route.missing.includes(s.legId)).map((s) => esc(s.name)).join("、")}</p>` : "";
+  return `
+    <h3 class="guide-title">席までの行き方<small>${esc(guide.name)}</small></h3>
+    <div class="guide-gates" role="group" aria-label="入るゲート">
+      ${guide.gates.map((g) => `<button type="button" data-action="pick-gate" data-gate="${g.id}" aria-pressed="${g.id === guide.gateId}">
+        ${esc(g.name)}<small>${esc(g.distance)}</small></button>`).join("")}
+    </div>
+    <div class="guide-tabs" role="tablist">
+      ${TABS.map(([id, label]) => `<button type="button" role="tab" data-action="guide-tab" data-tab="${id}" aria-selected="${id === tab}">${label}</button>`).join("")}
+    </div>
+    <ul class="guide-rows">${guide.tabs[tab].map(guideRow).join("")}</ul>
+    ${!showRoute ? "" : `<div class="guide-route">
+      ${routeBtn}
+      ${canDraw ? "" : `<p class="guide-note">ルートの線は準備中です。</p>`}
+      ${missing}
+      <div class="slope-legend"><span class="slope-up">上り</span><span class="slope-down">下り</span><span class="slope-flat">平坦</span><span class="slope-unknown">不明</span></div>
+    </div>`}
+    <p class="guide-foot">確認日 ${esc(guide.checkedAt)}。車いす・ベビーカーで通れるかは断定していません。お出かけ前に公式ページで確かめてください。</p>`;
 }

@@ -29,6 +29,9 @@ const state = {
   sectionId: null,
   row: null,     // 0 始まり
   seat: null,    // 0 始まり
+  gate: null,         // 席までの行き方で見ているゲート（"main" | "turn1"）。席を選ぶとおすすめのゲートになる
+  guideTab: "go",     // 行き方のカードのタブ（"go" 行く | "see" 観る）。帰りは作らない方針
+  routeView: false,   // ルート線を上空から見ているか（席からの眺めの画面の中で切り替える）
   cart: [],      // { key, standId, sectionId, row, seat, day, ticketType, price }
 };
 

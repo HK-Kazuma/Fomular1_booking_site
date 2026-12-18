@@ -1,0 +1,246 @@
+{
+  "_meta": {
+    "status": "確定版（2026-12-18）。B・C席の子連れ・車いす当事者情報は未取得（不明）",
+    "checkedAt": "2026-12-14〜2026-12-18",
+    "confidenceLevels": [
+      "確認済み(公式)",
+      "動画で目視",
+      "推定",
+      "不明"
+    ],
+    "gateDistanceNote": "ゲートページは2027年版とみられる。席ページ価格は2026年版",
+    "format": "項目は { text, confidence（文字列か配列）, sources（sources のキーの配列）, note? }。坂（terrain）の leg は routes.json の legs のキー（null は席のまわり一帯）。back（帰り）は調査の記録として残すが、画面には出さない（帰りは実装しない方針、2026-12-18）"
+  },
+  "gates": {
+    "main": "メインゲート",
+    "turn1": "1コーナーゲート",
+    "pool": "プールサイドゲート"
+  },
+  "sources": {
+    "gate": { "label": "ゲートと席までの距離（公式）", "url": "https://www.suzukacircuit.jp/f1/guide/gate/index.html", "updatedFor": "2027年版とみられる" },
+    "seat_v1": { "label": "V1席（公式）", "url": "https://www.suzukacircuit.jp/f1/ticket/seat_v1.html", "updatedFor": "2026年版" },
+    "seat_v2": { "label": "V2席（公式）", "url": "https://www.suzukacircuit.jp/f1/ticket/seat_v2.html", "updatedFor": "2026年版" },
+    "seat_b2": { "label": "B2席（公式）", "url": "https://www.suzukacircuit.jp/f1/ticket/seat_b2.html", "updatedFor": "2026年版" },
+    "seat_c": { "label": "C席（公式）", "url": "https://www.suzukacircuit.jp/f1/ticket/seat_c.html", "updatedFor": "2026年版" },
+    "wheel": { "label": "車いす券・観戦エリア（公式）", "url": "https://www.suzukacircuit.jp/f1/ticket/wheel.html" },
+    "mamapapa": { "label": "授乳室・おむつ交換台（公式）", "url": "https://www.suzukacircuit.jp/info_s/mamapapa/ms.html" },
+    "access": { "label": "帰りの混雑（公式）", "url": "https://www.suzukacircuit.jp/f1/access/info/", "updatedFor": "2025年大会の実績" },
+    "voice": { "label": "みんなの声（公式）", "url": "https://www.suzukacircuit.jp/f1/faq/voice/index.html" },
+    "chappy_b": { "label": "Chappy 第2弾 B席（動画）", "url": "https://www.youtube.com/watch?v=qAeyLtpRomE", "updatedFor": "2023年末の映像" },
+    "chappy_c": { "label": "Chappy 第3弾 C席（動画）", "url": "https://www.youtube.com/watch?v=PFZP-a_jgM4", "updatedFor": "2023年末の映像" },
+    "minf1_c": { "label": "min-f1 C席ガイド（個人記事）", "url": "https://min-f1.com/2026suzuka_c/", "updatedFor": "2026年版" },
+    "carwatch": { "label": "Car Watch「初めてのF1」（記事）", "url": "https://car.watch.impress.co.jp/docs/news/1213105.html", "updatedFor": "2019年" }
+  },
+  "seats": [
+    {
+      "seatId": "V",
+      "stands": ["V1", "V2"],
+      "name": "V席（グランドスタンド V1下段・V2上段）",
+      "go": {
+        "gateRecommended": {
+          "gate": "main",
+          "text": "メインゲート（正面駐車場側）／1コーナーゲート／プールサイドゲート",
+          "confidence": "確認済み(公式)",
+          "sources": ["gate"]
+        },
+        "walkFromGate": {
+          "values": { "main": "500m", "turn1": "500m", "pool": "340m" },
+          "confidence": "確認済み(公式)",
+          "sources": ["gate"]
+        },
+        "terrain": []
+      },
+      "see": {
+        "toilet": {
+          "text": "背面にトイレと売店（常設が多い）",
+          "confidence": "確認済み(公式)",
+          "sources": ["seat_v1", "seat_v2"]
+        },
+        "nursingRoom": {
+          "text": "GPスクエア周辺（GPレセプション・Honda RACING Gallery B1F・SUZUKA-ZE）。おむつ交換台付きトイレはグランドスタンド3か所",
+          "confidence": "確認済み(公式)",
+          "sources": ["mamapapa"]
+        },
+        "wheelchair": {
+          "text": "V1・V2は車いす観戦エリアあり（V2は専用エレベーター）",
+          "confidence": "確認済み(公式)",
+          "sources": ["wheel"]
+        },
+        "notes": [
+          {
+            "text": "V2のブロック構成は年度で食い違い（12→6ブロック）",
+            "confidence": "不明",
+            "sources": ["seat_v2"]
+          }
+        ]
+      },
+      "back": {
+        "terrain": [],
+        "note": {
+          "text": "決勝日は白子駅行きシャトルバスが2時間超の待ちの例。時間をずらしてパークで待つ案が公式から出ている",
+          "confidence": "確認済み(公式)",
+          "sources": ["access"]
+        }
+      }
+    },
+    {
+      "seatId": "B",
+      "stands": ["B2"],
+      "name": "B席（B2：2コーナー）",
+      "go": {
+        "gateRecommended": {
+          "gate": "turn1",
+          "text": "1コーナーゲート",
+          "confidence": "確認済み(公式)",
+          "sources": ["gate", "seat_b2"]
+        },
+        "walkFromGate": {
+          "values": { "main": "1.0km", "turn1": "470m", "pool": "1.2km" },
+          "confidence": "確認済み(公式)",
+          "sources": ["gate"]
+        },
+        "walkFromGPSquare": {
+          "text": "約10〜15分",
+          "confidence": "確認済み(公式)",
+          "sources": ["seat_b2"]
+        },
+        "terrain": [
+          {
+            "leg": "gpsq-a",
+            "section": "GPスクエア〜A席裏",
+            "slope": "下り",
+            "confidence": "動画で目視",
+            "sources": ["chappy_b"]
+          },
+          {
+            "leg": "a-b",
+            "section": "B席裏",
+            "slope": "若干の上り",
+            "confidence": "動画で目視",
+            "note": "公式に記載なし",
+            "sources": ["chappy_b"]
+          }
+        ],
+        "steps": {
+          "text": "席へはスタンド下の階段から。迂回路は映像で未確認",
+          "confidence": "動画で目視",
+          "sources": ["chappy_b"]
+        }
+      },
+      "see": {
+        "toilet": {
+          "text": "スタンド内1階に常設トイレと多目的トイレ",
+          "confidence": "動画で目視",
+          "sources": ["chappy_b"]
+        },
+        "shops": {
+          "text": "スタンド下に売店エリア。スタンド裏に自販機2台",
+          "confidence": ["確認済み(公式)", "動画で目視"],
+          "sources": ["seat_b2", "chappy_b"]
+        },
+        "nursingRoom": {
+          "text": "公式に記載なし。最寄りはGPスクエア周辺（約1km）",
+          "confidence": "不明",
+          "sources": ["mamapapa"]
+        },
+        "wheelchair": {
+          "text": "B2は車いす観戦エリア対象外。近いのはB1",
+          "confidence": "確認済み(公式)",
+          "sources": ["wheel"]
+        }
+      },
+      "back": {
+        "terrain": [
+          {
+            "leg": null,
+            "section": "帰り",
+            "slope": "上り（行きと逆）",
+            "confidence": "推定",
+            "note": "公式の記載＋推定",
+            "sources": ["seat_b2"]
+          }
+        ],
+        "note": {
+          "text": "B2からメインゲート→バス停の実例あり（2019）。1コーナーゲート方面からの入退場がスムーズとの声",
+          "confidence": "推定",
+          "sources": ["carwatch", "voice"]
+        }
+      }
+    },
+    {
+      "seatId": "C",
+      "stands": ["C"],
+      "name": "C席（2コーナー〜S字、Honda応援席）",
+      "go": {
+        "gateRecommended": {
+          "gate": "turn1",
+          "text": "1コーナーゲート",
+          "confidence": "確認済み(公式)",
+          "sources": ["gate"]
+        },
+        "walkFromGate": {
+          "values": { "main": "1.2km", "turn1": "670m", "pool": "1.4km" },
+          "confidence": "確認済み(公式)",
+          "sources": ["gate"]
+        },
+        "walkFromGPSquare": {
+          "text": "約15分（Bスタンド裏経由 or 最終コーナー・逆バンク・S字経由の2ルート）",
+          "confidence": "確認済み(公式)",
+          "sources": ["seat_c"]
+        },
+        "terrain": [
+          {
+            "leg": "b-c",
+            "section": "B席裏〜C席裏",
+            "slope": "緩やかな上り（階段なし）",
+            "confidence": "動画で目視",
+            "note": "印象が動画により異なる",
+            "sources": ["chappy_c"]
+          },
+          {
+            "leg": null,
+            "section": "C席裏一帯",
+            "slope": "平坦",
+            "confidence": "動画で目視",
+            "sources": ["chappy_c"]
+          }
+        ],
+        "steps": {
+          "text": "階段は見当たらなかった（推定）。通行可否は断定しない",
+          "confidence": "推定",
+          "sources": ["chappy_c"]
+        }
+      },
+      "see": {
+        "toilet": {
+          "text": "C席の裏に男女トイレ（公式）。B席裏〜C席裏の間にもトイレ（約0:57）。常設/仮設は未確認",
+          "confidence": ["確認済み(公式)", "動画で目視"],
+          "sources": ["seat_c", "chappy_c"]
+        },
+        "shops": {
+          "text": "C席付近に売店。C席裏に自販機2台、Fast Food店（動画ではシャッター閉）",
+          "confidence": ["確認済み(公式)", "動画で目視"],
+          "sources": ["seat_c", "chappy_c"]
+        },
+        "nursingRoom": {
+          "text": "公式に記載なし。最寄りはGPスクエア周辺（約1.2km）",
+          "confidence": "不明",
+          "sources": ["mamapapa"]
+        },
+        "wheelchair": {
+          "text": "C席は車いす観戦エリア対象外",
+          "confidence": "確認済み(公式)",
+          "sources": ["wheel"]
+        }
+      },
+      "back": {
+        "terrain": [],
+        "note": {
+          "text": "C席は最大規模で混雑。通路・トイレ・売店が大混雑なので時間をずらすのが良い",
+          "confidence": "推定",
+          "sources": ["minf1_c"]
+        }
+      }
+    }
+  ]
+}

@@ -303,3 +303,56 @@ body[data-step="seat"] .photo-toggle { top: 132px; }
 /* 席が決まったときに、パネルのチケットから眺めの画面へ飛ぶカード */
 .ticket-fly { position: fixed !important; bottom: auto !important; margin: 0; z-index: 30; pointer-events: none; will-change: transform; box-shadow: 0 18px 40px rgba(30, 42, 50, .35); translate: none; }
 .hud-card.is-landing { visibility: hidden; }
+
+/* ── 席までの行き方（席からの眺めの画面の右） ── */
+:root { --slope-up: #d9480f; --slope-down: #1971c2; --slope-flat: #2f9e44; --slope-unknown: #56606a; }
+.hud-guide {
+  position: absolute; top: 80px; right: 24px; width: 360px; max-height: calc(100vh - 110px); overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-large);
+  padding: 16px 18px; pointer-events: auto; backdrop-filter: blur(10px); text-align: left;
+}
+.hud-guide[hidden] { display: none; }
+.guide-title { margin: 0 0 10px; font-size: 16px; }
+.guide-title small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-soft); }
+.guide-empty { font-size: 13px; color: var(--ink-soft); margin: 0; }
+.guide-gates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.guide-gates button {
+  font: inherit; font-size: 12px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r-small);
+  background: #fff; cursor: pointer; text-align: left; color: var(--ink);
+}
+.guide-gates button small { display: block; font-family: var(--display); font-weight: 600; font-size: 18px; }
+.guide-gates button[aria-pressed="true"] { border-color: var(--purple); background: var(--purple-soft); color: var(--purple); }
+.guide-tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.guide-tabs button {
+  flex: 1; font: inherit; font-size: 14px; font-weight: 700; padding: 8px 0; border: 0; background: none;
+  color: var(--ink-soft); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.guide-tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--purple); }
+.guide-rows { list-style: none; margin: 0; padding: 0; }
+.guide-rows li { padding: 9px 0 9px 10px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; }
+.guide-rows li.slope-up { border-left-color: var(--slope-up); }
+.guide-rows li.slope-down { border-left-color: var(--slope-down); }
+.guide-rows li.slope-flat { border-left-color: var(--slope-flat); }
+.guide-rows li.slope-unknown { border-left-color: var(--slope-unknown); }
+.guide-label { font-size: 12px; font-weight: 700; color: var(--ink-soft); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.guide-text { font-size: 14px; margin-top: 2px; }
+.guide-note { font-size: 12px; color: var(--ink-soft); margin: 2px 0 0; }
+.guide-src { font-size: 11px; color: var(--ink-soft); margin-top: 3px; }
+.guide-src a { color: inherit; }
+.badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.badge-official { color: #2b8a3e; }
+.badge-video { color: #1864ab; }
+.badge-guess { color: #e67700; }
+.badge-unknown { color: #868e96; }
+.guide-route { margin-top: 12px; display: grid; gap: 6px; }
+.slope-legend { display: flex; gap: 12px; font-size: 11px; color: var(--ink-soft); }
+.slope-legend span::before { content: ""; display: inline-block; width: 14px; height: 5px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+.slope-legend .slope-up::before { background: var(--slope-up); }
+.slope-legend .slope-down::before { background: var(--slope-down); }
+.slope-legend .slope-flat::before { background: var(--slope-flat); }
+.slope-legend .slope-unknown::before { background: var(--slope-unknown); }
+.guide-foot { font-size: 11px; color: var(--ink-soft); margin: 12px 0 0; }
+.stand-route { font-size: 11px; color: var(--purple); }
+@media (max-width: 760px) {
+  .hud-guide { top: 118px; left: 8px; right: 8px; width: auto; max-height: 34vh; padding: 12px 14px; }
+}
