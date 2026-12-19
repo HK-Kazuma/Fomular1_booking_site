@@ -197,6 +197,8 @@ body:not([data-step="area"]) .area-label { display: none; }
 .seat-hud { position: fixed; inset: 0; z-index: 7; pointer-events: none; display: none; }
 body[data-step="seat"] .seat-hud { display: block; }
 .hud-back { position: absolute; top: 80px; left: 24px; pointer-events: auto; }
+/* ルート案内のあいだは、チケット（席のカード・席を選び直す）を消して、ルートと行き方のカードだけにする */
+body.route-view .hud-back, body.route-view .hud-card { display: none; }
 .hud-card {
   position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%);
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-large);

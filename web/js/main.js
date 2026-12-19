@@ -310,6 +310,7 @@ store.subscribe((st, prev) => {
   renderHud();
   renderGuide();
   syncRouteLine(st, prev);
+  document.body.classList.toggle("route-view", st.step === "seat" && !!st.routeView);   // ルート案内のあいだはチケットのカードを消す
   paintScene();
 });
 
