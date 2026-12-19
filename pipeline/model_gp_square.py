@@ -1,60 +1,58 @@
-"""㉒ GPスクエア（グランドスタンドの裏の広場）：広場の舗装・GPエントランスの屋根・赤い歩道橋・
-パドックトンネルの建物・ステージとテント。.glb に書き出す。
+"""㉒ GPスクエア（グランドスタンドの裏の広場）：広場の舗装・GPエントランスの屋根・赤い屋根の通路・
+北西の建物・ステージとテント。.glb に書き出す。
 
   python model_gp_square.py   # → web/assets/models/gp-square.glb、models.json に登録（OSM の箱と差し替わる）
 
 航空写真（国土地理院）・OSM・写真（かずまの参考写真、2026-12-19）から：
   広場 …… グランドスタンドの裏から GPエントランスの屋根まで、一面のアスファルト（写真では濃い灰色・継ぎ目が少しある）
-  GPエントランス … 広場の北の端、平面で弓なりに曲がった長い屋根（OSM の 466560669・466560667）。
-           細い柱の列で持ち上げた薄い屋根。裏は白く、斜めの梁が並ぶ。屋根の上に枠と「SUZUKA CIRCUIT」の文字、旗の柱。
-           屋根の下の中ほどに赤い札「GPエントランス」。東の半分は屋根の下に部屋（OSM では建物）
-  赤い歩道橋 … 広場の北西から北へ、道路をまたいでパークへ渡る（OSM の 466813348。写真では赤い舗装に灰色の手すり）
-  パドックトンネルの建物 … 広場の北西の角（グランドスタンドの北西の端の裏）。コンクリートの箱に、上へ反った大きなひさし、
-           外の階段の塔（OSM の 466813346 のギザギザの輪郭）、入口の前に白い円柱の看板（「パドックトンネル」）
+  GPエントランス … 広場の北の端の入口のゲート（弓なりの屋根・コースの形と SUZUKA CIRCUIT の看板・旗・赤い札）と、
+           東どなりの2階建ての建物。形と寸法の出どころは gp_gate.py
+  赤い屋根の通路 … ゲートの西の端から北の道路の手前へ下る、幅 約3m・長さ 約30m の屋根つきの通路（OSM の 466813348、航空写真の桃色の屋根）。
+           赤い舗装、細い柱、東側の路面に赤白のしま、西側に白い柵。屋根の高さ（約2.4m）はゲートの写真から（gp_gate.py と同じカメラ）
+  北西の建物 … 広場の北西の、白い平らな屋根の建物（航空写真。用途は不明なので形だけ）。パドックトンネルの入口は vip_suite.py（V1 の後ろ）
   ステージとテント … 広場の西に赤いステージ（トラスの枠）、白い三角屋根のテントの列（イベントの日の形。名前は描かない）
-位置と寸法は写真からの目分量（推定）。看板の文字は、場所の名前（SUZUKA CIRCUIT・GPエントランス・パドックトンネル）だけ。
+位置と寸法は写真からの目分量（推定）。看板の文字は、場所の名前（SUZUKA CIRCUIT・GPエントランス）だけ。
 """
-import io
 import json
 
 import numpy as np
-import shapely
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
 import config as C
 from blender_ref import Ground
+from gp_gate import COLORS as GATE_COLORS, EDGE_TOP, beam, build_gate, tube
 from glb import Builder, Glb, srgb_to_linear
+from labels import font, png
 from model_stand_front import LIFT
 from model_turn1 import drape
 
 MODEL_ID = "gp-square"
-NAME = "GPスクエア（広場・GPエントランス・歩道橋・パドックトンネルの建物）"
+NAME = "GPスクエア（広場・GPエントランス・赤い屋根の通路・ステージ）"
 NEAR = 1500                 # ルートを上空から見ても出るように、遠めから読む
 
-CANOPY_W, CANOPY_E = "466560669", "466560667"   # GPエントランスの屋根（西の半分・東の半分）
-RAMP = "466813348"                              # 赤い歩道橋のたもと
+CANOPY_W, CANOPY_E = "466560669", "466560667"   # GPエントランスの屋根（東は別の建物：gp_gate.py）
+RAMP = "466813348"                              # 赤い屋根の通路
 TUNNEL_STAIRS, TUNNEL_SIDE, TUNNEL_SMALL = "466813346", "466813347", "466889596"
 REPLACES = [CANOPY_W, CANOPY_E, RAMP, TUNNEL_STAIRS, TUNNEL_SIDE, TUNNEL_SMALL]
 
 # 広場（グランドスタンドの裏の線から 4m、北は GPエントランスの屋根の下まで、東は駐車場の手前まで）
 PLAZA = [(668, -146), (684, -166), (700, -176), (712, -186), (738, -188), (760, -196), (776, -202), (792, -194), (800, -170),
-         (800, -130), (793, -84), (780, -56), (757, -40), (744, -38), (731, -62), (700, -102)]
-# 歩道橋のたもととパドックトンネルの建物の前（広場から続く舗装）
-PLAZA_NW = [(688, -192), (700, -176), (712, -186), (715, -200), (703, -206), (692, -201)]
-# GPエントランスの屋根の中心の線（OSM の輪郭の真ん中。西 → 東）と幅
-ARC = [(711, -181.5), (718, -180), (726, -179), (734, -178.5), (742, -179.5), (750, -182), (757, -185), (763, -189), (769, -193.5)]
-ARC_W = 10.0
-ARC_H = 7.6                 # 屋根の下の面の高さ（広場から）
-ROOM_FROM = 0.55            # 屋根の中心の線のこの割合から東は、屋根の下に部屋（OSM の建物の半分）
-# 赤い歩道橋：広場のたもと → 道路の上 → パークの側（中心の線と高さ。高さは足もとの地面からではなく絶対値で決める）
-BRIDGE = [(709, -192), (715, -207), (720, -222), (724, -236), (727, -250), (730, -262)]
-BRIDGE_W = 6.0
-# パドックトンネルの建物（中心・長い辺の向き・長さ・奥行き・高さ）
-TUNNEL_C = (684.0, -207.0)
-TUNNEL_U = (0.64, 0.77)     # グランドスタンドに平行
-TUNNEL_SIZE = (24.0, 13.0, 10.0)
+         (800, -130), (793, -84), (798, -45), (796, -16), (783, -12), (770, -21), (757, -37), (744, -44), (731, -62), (700, -102)]
+# 北西の建物の前（広場から続く舗装。通路との間は芝の斜面）
+PLAZA_NW = [(688, -192), (700, -176), (710, -184), (708.5, -206), (703, -206), (692, -201)]
+# ゲートの外（北）の舗装：道路からゲートまでの灰色のアスファルト（航空写真から）
+PLAZA_OUT = [(712, -186), (714.6, -190), (716.9, -192), (720.9, -201.3), (728.4, -218.6), (725.4, -220), (723.8, -226), (727, -229.5), (735, -230), (741, -229), (743.5, -222), (740.5, -212),
+             (738.8, -202), (740, -196), (746, -194), (752, -195), (760, -199), (766, -198), (757, -186), (738, -183)]
+# 赤い屋根の通路：屋根の西の縁と東の縁（航空写真から。ゲートの下 → 道路の手前）
+PASSAGE_W = [(714.3, -190.6), (715.5, -196.3), (725.67, -219.7)]
+PASSAGE_E = [(717.1, -191.8), (721.1, -201.1), (728.65, -218.8)]
+PASSAGE_H = 2.35            # 床のまん中から屋根の下まで
+ZEBRA = [(0.07, 0.32), (0.68, 0.86)]          # 東側の路面の赤白のしま（通路の長さの割合。航空写真の白い点の列）
+# 北西の建物（航空写真の白い屋根の角と高さ）
+NW_HOUSE = [(689.0, -218.5), (703.3, -215.5), (699.5, -196.8), (685.2, -199.5)]
+NW_HOUSE_H = 6.0
 STAGE = ((722.0, -158.0), (0.77, -0.64))      # 赤いステージ（中心・正面の向き）
 TENTS = [(740.0 + 6.0 * k, -170.0 + 1.6 * k) for k in range(6)] + [(712.0 + 5.5 * k, -136.0 + 6.6 * k) for k in range(4)]
 
@@ -68,92 +66,48 @@ COLORS = {
     "steel": ("#c5c9cb", 0.4, 0.45),        # 柱・梁
     "sign_frame": ("#d7dadb", 0.3, 0.5),
     "glass": ("#3f4d57", 0.2, 0.2),
-    "bridge": ("#a95c4c", 0.0, 0.9),        # 赤い舗装
+    "passage": ("#8f423e", 0.0, 0.9),       # 赤い舗装
+    "passage_roof": ("#c4606c", 0.0, 0.6),  # 通路の屋根（上）
+    "passage_under": ("#a3483f", 0.0, 0.8),
+    "passage_rim": ("#8e2445", 0.1, 0.5),   # 屋根の縁
+    "passage_post": ("#59646e", 0.3, 0.5),
     "rail": ("#8d9396", 0.4, 0.5),
     "white": ("#f1f2ef", 0.0, 0.8),
     "red": ("#c5242b", 0.1, 0.6),
     "truss": ("#3b3f43", 0.4, 0.5),
     "tent": ("#f4f4f1", 0.0, 0.85),
     "flag": ("#f2f2f2", 0.0, 0.9),
-    "wing": ("#7f878c", 0.3, 0.5),          # パドックトンネルの建物のひさし（灰色の金属）
+    **GATE_COLORS,
 }
-FLAT = ("asphalt", "asphalt2", "bridge")
+FLAT = ("asphalt", "asphalt2", "passage")
 
 
 # ── 画像（文字の札） ──
-def _font(size, jp=False):
-    names = (["C:/Windows/Fonts/meiryob.ttc", "C:/Windows/Fonts/YuGothB.ttc", "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf"]
-             if jp else ["C:/Windows/Fonts/arialbd.ttf", "DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"])
-    for f in names:
-        try:
-            return ImageFont.truetype(f, size)
-        except OSError:
-            continue
-    return ImageFont.load_default(size=size)
-
-
-def _png(im):
-    buf = io.BytesIO()
-    im.save(buf, "PNG", optimize=True)
-    return buf.getvalue()
-
-
-def logo_png():
-    """屋根の上の文字（黒い字・透明な地）。字の間を少し空ける"""
-    im = Image.new("RGBA", (1024, 96), (0, 0, 0, 0))
+def gate_label_png():
+    """入口の赤い札の白い字（透明な地）：GPエントランス／GP Entrance"""
+    w, h = 704, 128
+    im = Image.new("RGBA", (w, h), (255, 255, 255, 0))
     d = ImageDraw.Draw(im)
-    f = _font(74)
-    text = "S U Z U K A   C I R C U I T"
-    l, t, r, b = d.textbbox((0, 0), text, font=f)
-    d.text(((1024 - (r - l)) / 2 - l, (96 - (b - t)) / 2 - t), text, font=f, fill=(24, 26, 28, 255))
-    return _png(im)
+    for text, f, y in (("GPエントランス", font(58, True), 50), ("GP Entrance", font(27), 99)):
+        d.text((w / 2, y), text, font=f, fill=(255, 255, 255, 255), anchor="mm")
+    return png(im)
 
 
-def label_png(text, bg, fg=(255, 255, 255), size=(512, 128), jp=True, round_=True):
-    im = Image.new("RGBA", size, (0, 0, 0, 0))
+def info_png():
+    """案内所の「？」の印（濃い灰色に白い丸）"""
+    im = Image.new("RGB", (128, 128), (58, 64, 70))
     d = ImageDraw.Draw(im)
-    if round_:
-        d.rounded_rectangle([2, 2, size[0] - 3, size[1] - 3], radius=size[1] // 2 - 4, fill=bg)
-    else:
-        d.rectangle([0, 0, size[0], size[1]], fill=bg)
-    f = _font(int(size[1] * 0.46), jp)
-    l, t, r, b = d.textbbox((0, 0), text, font=f)
-    d.text(((size[0] - (r - l)) / 2 - l, (size[1] - (b - t)) / 2 - t), text, font=f, fill=fg)
-    return _png(im)
-
-
-def vertical_label_png(text):
-    """白い円柱の看板の文字（縦書き・赤い矢印の丸）"""
-    w, h = 128, 512
-    im = Image.new("RGB", (w, h), (243, 243, 240))
-    d = ImageDraw.Draw(im)
-    f = _font(52, True)
-    y = 30
-    for ch in text:
-        l, t, r, b = d.textbbox((0, 0), ch, font=f)
-        d.text(((w - (r - l)) / 2 - l, y - t), ch, font=f, fill=(30, 30, 30))
-        y += 58
-    d.ellipse([w / 2 - 34, h - 96, w / 2 + 34, h - 28], fill=(200, 40, 44))
-    d.polygon([(w / 2 - 16, h - 72), (w / 2 + 16, h - 72), (w / 2, h - 48)], fill=(255, 255, 255))
-    return _png(im)
+    d.ellipse([14, 14, 114, 114], fill=(240, 241, 240))
+    d.text((64, 66), "?", font=font(92), fill=(58, 64, 70), anchor="mm")
+    return png(im)
 
 
 # ── 形 ──
-def resample(line, step):
-    L = line.length
-    n = max(1, int(round(L / step)))
-    return [np.array(line.interpolate(L * k / n).coords[0]) for k in range(n + 1)]
-
-
-def side_of(pts, k):
-    a, b = pts[max(0, k - 1)], pts[min(len(pts) - 1, k + 1)]
-    t = (b - a) / np.linalg.norm(b - a)
-    return t, np.array([-t[1], t[0]])          # 進む向き・左
-
-
 def plaza(B, ground):
     """広場のアスファルト。12m ごとの継ぎ目の帯（写真で見える舗装の継ぎ目）"""
-    poly = unary_union([Polygon(PLAZA).buffer(0), Polygon(PLAZA_NW).buffer(0)])
+    poly = unary_union([Polygon(PLAZA).buffer(0), Polygon(PLAZA_NW).buffer(0), Polygon(PLAZA_OUT).buffer(0)])
+    poly = poly.difference(Polygon([*PASSAGE_W, *PASSAGE_E[::-1]]).buffer(0.3, join_style="mitre"))      # 通路の床の下は切り抜く
+    poly = max(getattr(poly, "geoms", [poly]), key=lambda p: p.area)
     drape(B, "asphalt", poly, ground, LIFT)
     minx, minz, maxx, maxz = poly.bounds
     u = np.array([0.64, 0.77])                 # グランドスタンドに平行な継ぎ目
@@ -166,214 +120,82 @@ def plaza(B, ground):
     return poly
 
 
-def entrance_canopy(B, Bsign, ground):
-    """GPエントランスの弓なりの屋根：柱の列・薄い屋根（裏は白、上は金属）・斜めの梁・屋根の上の文字の枠と旗"""
-    line = LineString(ARC)
-    pts = resample(line, 2.0)
-    base = min(float(ground.surface(*p)) for p in pts)
-    y_under = base + ARC_H
-    y_top = y_under + 0.45
-    half = ARC_W / 2
-    # 屋根の板（区切りごとに四角を作る）
-    L = []
-    R = []
-    for k, p in enumerate(pts):
-        _, left = side_of(pts, k)
-        L.append(p + left * half)
-        R.append(p - left * half)
-    for k in range(len(pts) - 1):
-        a0, a1, b0, b1 = L[k], L[k + 1], R[k], R[k + 1]
-        B.quad("roof_top", [a0[0], y_top, a0[1]], [a1[0], y_top, a1[1]], [b1[0], y_top, b1[1]], [b0[0], y_top, b0[1]], [0, 1, 0])
-        B.quad("roof_under", [a0[0], y_under, a0[1]], [a1[0], y_under, a1[1]], [b1[0], y_under, b1[1]], [b0[0], y_under, b0[1]], [0, -1, 0])
-        for e0, e1, s in ((a0, a1, 1), (b0, b1, -1)):
-            _, left = side_of(pts, k)
-            B.quad("steel", [e0[0], y_under, e0[1]], [e1[0], y_under, e1[1]], [e1[0], y_top, e1[1]], [e0[0], y_top, e0[1]],
-                   [left[0] * s, 0, left[1] * s])
-    for e, k in ((L, 0), (L, -1)):
-        pass
-    # 両端の小口
-    for k, s in ((0, -1), (len(pts) - 1, 1)):
-        t, _ = side_of(pts, k)
-        a, b = L[k], R[k]
-        B.quad("steel", [a[0], y_under, a[1]], [b[0], y_under, b[1]], [b[0], y_top, b[1]], [a[0], y_top, a[1]], [t[0] * s, 0, t[1] * s])
-    # 屋根の裏の梁（2m ごとに横の梁、写真の斜めの梁は、柱から両側の端へ下がる形にする）
-    for k, p in enumerate(pts):
-        t, left = side_of(pts, k)
-        B.box("steel", [p[0], y_under - 0.25, p[1]], (0.18, 0.5, ARC_W - 0.4), (t[0], t[1]), "all")
-    # 柱：中心の線に 10m ごと。柱の上から屋根の両側の端へ斜めの支え
-    posts = resample(line, 10.0)
-    for k, p in enumerate(posts):
-        g = float(ground.surface(*p))
-        t, left = side_of(posts, k)
-        B.box("steel", [p[0], (g + y_under) / 2, p[1]], (0.5, y_under - g + 0.2, 0.5), (t[0], t[1]), "nobottom")
-        for s in (1, -1):
-            top = p + left * s * (half - 0.6)
-            foot = p + left * s * 0.3
-            sq = lambda c, y: [[c[0] + dx, y, c[1] + dz] for dx, dz in ((-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1))]
-            B.hexa("steel", sq(foot, y_under - 2.6), sq(top, y_under - 0.3))
-    # 東の半分は屋根の下に部屋（ガラスと灰色の壁。OSM では建物）
-    room_line = shapely.ops.substring(line, line.length * ROOM_FROM, line.length)
-    room = room_line.buffer(half - 1.2, cap_style="flat")
-    rp = shapely.orient_polygons(room)
-    ring = np.array(rp.exterior.coords)[:-1]
-    for k in range(len(ring)):
-        a, b = ring[k], ring[(k + 1) % len(ring)]
-        d = b - a
-        Ld = float(np.hypot(*d))
-        if Ld < 0.05:
-            continue
-        n = np.array([d[1], -d[0]]) / Ld
-        ga = float(ground.surface(*a)) - 0.3
-        gb = float(ground.surface(*b)) - 0.3
-        mat = "glass" if n @ np.array([0.5, 0.85]) > 0.3 else "concrete_dark"     # 広場に向いた面はガラス
-        B.quad(mat, [a[0], ga, a[1]], [b[0], gb, b[1]], [b[0], y_under, b[1]], [a[0], y_under, a[1]], [n[0], 0, n[1]])
-    # 屋根の上の文字の枠（屋根の中ほど、広場の側を向く）
-    mid = line.interpolate(0.42, normalized=True)
-    c = np.array(mid.coords[0])
-    t, left = side_of([np.array(line.interpolate(0.40, normalized=True).coords[0]), c,
-                       np.array(line.interpolate(0.44, normalized=True).coords[0])], 1)
-    W, H = 30.0, 2.6
-    y0 = y_top + 1.0
-    a, b = c - t * W / 2, c + t * W / 2
-    for p in (a, b, c - t * W / 6, c + t * W / 6):
-        B.box("sign_frame", [p[0], y_top + (H + 1.0) / 2, p[1]], (0.15, H + 1.0, 0.15), (t[0], t[1]), "nobottom")
-    for y in (y0, y0 + H):
-        B.box("sign_frame", [c[0], y, c[1]], (W, 0.12, 0.12), (t[0], t[1]), "all")
-    face = -left if left @ np.array([0.77, 0.64]) < 0 else left      # 広場（南）を向く面
-    off = face * 0.08
-    Bsign.textured_quad("logo", [a[0] + off[0], y0 + 0.1, a[1] + off[1]], [b[0] + off[0], y0 + 0.1, b[1] + off[1]],
-                        [b[0] + off[0], y0 + H - 0.1, b[1] + off[1]], [a[0] + off[0], y0 + H - 0.1, a[1] + off[1]],
-                        (0.0, 0.0, 1.0, 1.0), [face[0], 0, face[1]])
-    Bsign.textured_quad("logo", [b[0] - off[0], y0 + 0.1, b[1] - off[1]], [a[0] - off[0], y0 + 0.1, a[1] - off[1]],
-                        [a[0] - off[0], y0 + H - 0.1, a[1] - off[1]], [b[0] - off[0], y0 + H - 0.1, b[1] - off[1]],
-                        (0.0, 0.0, 1.0, 1.0), [-face[0], 0, -face[1]])
-    # 赤い札「GPエントランス」（屋根の下、広場の側の端）
-    sc = c + face * (half - 0.3)
-    sw, sh = 5.6, 1.4
-    pa, pb = sc - t * sw / 2, sc + t * sw / 2
-    Bsign.textured_quad("gp_label", [pa[0], y_under - 0.2 - sh, pa[1]], [pb[0], y_under - 0.2 - sh, pb[1]],
-                        [pb[0], y_under - 0.2, pb[1]], [pa[0], y_under - 0.2, pa[1]], (0.0, 0.0, 1.0, 1.0), [face[0], 0, face[1]])
-    # 旗の柱（屋根の上、文字の枠の前後に並ぶ）
-    for f in (0.12, 0.26, 0.58, 0.72, 0.86):
-        p = np.array(line.interpolate(f, normalized=True).coords[0]) + face * (half - 1.0)
-        B.box("steel", [p[0], y_top + 4.5, p[1]], (0.12, 9.0, 0.12), (1, 0), "nobottom")
-        B.quad("flag", [p[0], y_top + 6.6, p[1]], [p[0] + 0.9, y_top + 6.6, p[1] + 0.2], [p[0] + 0.9, y_top + 8.8, p[1] + 0.2],
-               [p[0], y_top + 8.8, p[1]], [0.2, 0, -0.9])
-        B.quad("flag", [p[0], y_top + 6.6, p[1]], [p[0] + 0.9, y_top + 6.6, p[1] + 0.2], [p[0] + 0.9, y_top + 8.8, p[1] + 0.2],
-               [p[0], y_top + 8.8, p[1]], [-0.2, 0, 0.9])
-    return y_under
+def red_passage(B, ground):
+    """赤い屋根の通路：斜面に沿って下る赤い床、左右の細い柱と横梁、縁の丸い薄い屋根、西の白い柵、東の路面の赤白のしま"""
+    west, east = LineString(PASSAGE_W), LineString(PASSAGE_E)
+    at = lambda line, f: np.array(line.interpolate(f, normalized=True).coords[0])
+    surf = lambda p: float(ground.surface(*p))
+    n = 30
+    fs = np.linspace(0, 1, n + 1)
+    W, E = [at(west, f) for f in fs], [at(east, f) for f in fs]
+    side = [(e - w) / np.linalg.norm(e - w) for w, e in zip(W, E)]      # 西 → 東
+    # 床は左右の地面の高さに合わせる（まん中の地面が高い所は、その分を足す）。東の縁は路面（地面 + LIFT）から 12cm 上がる
+    FW, FE = W, [e + s * 0.35 for e, s in zip(E, side)]
+    yw, ye = [], []
+    for w, e in zip(FW, FE):
+        a, b = surf(w) + LIFT, surf(e) + LIFT + 0.12
+        bump = max(surf(w + (e - w) * k) + LIFT - (a + (b - a) * k) for k in (0.25, 0.5, 0.75))
+        yw.append(a + max(0.0, bump))
+        ye.append(b + max(0.0, bump))
+    # 屋根は左右は水平、長さ方向はなめらかな坂
+    roof = np.poly1d(np.polyfit(fs, [(a + b) / 2 for a, b in zip(yw, ye)], 2)) + PASSAGE_H
+    for k in range(n):
+        a0, a1, b0, b1 = FW[k], FW[k + 1], FE[k], FE[k + 1]
+        s = side[k]
+        B.quad("passage", [a0[0], yw[k], a0[1]], [a1[0], yw[k + 1], a1[1]], [b1[0], ye[k + 1], b1[1]], [b0[0], ye[k], b0[1]], [0, 1, 0])
+        B.quad("passage_under", [b0[0], ye[k] - 0.5, b0[1]], [b1[0], ye[k + 1] - 0.5, b1[1]], [b1[0], ye[k + 1], b1[1]], [b0[0], ye[k], b0[1]],
+               [s[0], 0, s[1]])
+        # 西の縁石と白い柵
+        w0, w1 = a0 - s * 0.15, a1 - s * 0.15
+        beam(B, "concrete", w0, w1, 0.3, (yw[k] - 0.5, yw[k + 1] - 0.5), (yw[k] + 0.2, yw[k + 1] + 0.2))
+        B.railing("white", w0, w1, yw[k] + 0.2, yw[k + 1] + 0.2, height=1.1, every=0.5, rails=(0.1, 1.1), post=0.035)
+        # 屋根
+        y0, y1 = roof(fs[k]), roof(fs[k + 1])
+        c0, c1, d0, d1 = W[k], W[k + 1], E[k], E[k + 1]
+        B.quad("passage_roof", [c0[0], y0 + 0.12, c0[1]], [c1[0], y1 + 0.12, c1[1]], [d1[0], y1 + 0.12, d1[1]], [d0[0], y0 + 0.12, d0[1]], [0, 1, 0])
+        B.quad("passage_under", [c0[0], y0, c0[1]], [c1[0], y1, c1[1]], [d1[0], y1, d1[1]], [d0[0], y0, d0[1]], [0, -1, 0])
+        for p, q in ((c0, c1), (d0, d1)):
+            tube(B, "passage_rim", [p[0], y0 + 0.06, p[1]], [q[0], y1 + 0.06, q[1]], 0.08, seg=8)
+    for k in (0, n):                               # 南北の端の縁と、床の端
+        y = roof(fs[k]) + 0.06
+        tube(B, "passage_rim", [W[k][0], y, W[k][1]], [E[k][0], y, E[k][1]], 0.08, seg=8)
+        d = (W[0] - W[1]) if k == 0 else (W[n] - W[n - 1])
+        B.quad("passage_under", [FW[k][0], yw[k] - 0.5, FW[k][1]], [FE[k][0], ye[k] - 0.5, FE[k][1]], [FE[k][0], ye[k], FE[k][1]],
+               [FW[k][0], yw[k], FW[k][1]], [d[0], 0, d[1]])
+    # 柱と横梁（約3.6m おき）
+    for f in np.linspace(0.03, 0.97, 9):
+        a, b = at(west, f), at(east, f)
+        s = (b - a) / np.linalg.norm(b - a)
+        y = float(roof(f))
+        a, b = a + s * 0.4, b - s * 0.4
+        for p in (a, b):
+            tube(B, "passage_post", [p[0], surf(p) - 0.2, p[1]], [p[0], y - 0.1, p[1]], 0.05, seg=8)
+        beam(B, "passage_post", a - s * 0.3, b + s * 0.3, 0.1, (y - 0.14,) * 2, (y,) * 2)
+    # 東側の路面のしま（長さ約1m ずつ、斜めに切った赤と白）
+    edge = LineString(FE)
+    for f0, f1 in ZEBRA:
+        m = int(round((f1 - f0) * edge.length))
+        for k in range(m):
+            p, q = at(edge, f0 + (f1 - f0) * k / m), at(edge, f0 + (f1 - f0) * (k + 1) / m)
+            t = q - p
+            o = np.array([-t[1], t[0]]) / np.linalg.norm(t)
+            o = o if o @ side[0] > 0 else -o
+            quad = [p + o * 0.3, q + o * 0.3, q + o * 1.0 + t * 0.4, p + o * 1.0 + t * 0.4]
+            drape(B, "red" if k % 2 else "white", Polygon(quad), ground, LIFT + 0.04)
+    return float(roof(0.0)) + 0.12
 
 
-def footbridge(B, ground):
-    """赤い歩道橋：広場のたもとから上って、道路の上を渡り、パークの側へ。柱・灰色の手すり"""
-    line = LineString(BRIDGE)
-    pts = resample(line, 2.0)
-    g0 = float(ground.surface(*pts[0]))
-    road_top = max(float(ground.surface(*p)) for p in pts) + 0.0
-    deck = max(g0, road_top) + 4.8              # 道路の上の高さ（車の上 4.5m 以上）
-    L = line.length
-    rise = min(30.0, L * 0.45)                  # 上り坂の長さ
-    ys = []
-    walked = 0.0
-    for k, p in enumerate(pts):
-        if k:
-            walked += float(np.linalg.norm(p - pts[k - 1]))
-        f = min(1.0, walked / rise)
-        ys.append(g0 + LIFT + (deck - g0) * (0.5 - 0.5 * np.cos(np.pi * f)))
-    half = BRIDGE_W / 2
-    for k in range(len(pts) - 1):
-        _, l0 = side_of(pts, k)
-        _, l1 = side_of(pts, k + 1)
-        a0, b0 = pts[k] + l0 * half, pts[k] - l0 * half
-        a1, b1 = pts[k + 1] + l1 * half, pts[k + 1] - l1 * half
-        y0, y1 = ys[k], ys[k + 1]
-        B.quad("bridge", [a0[0], y0, a0[1]], [a1[0], y1, a1[1]], [b1[0], y1, b1[1]], [b0[0], y0, b0[1]], [0, 1, 0])
-        th = 0.8
-        B.quad("concrete", [a0[0], y0 - th, a0[1]], [a1[0], y1 - th, a1[1]], [b1[0], y1 - th, b1[1]], [b0[0], y0 - th, b0[1]], [0, -1, 0])
-        for e0, e1, l, s in ((a0, a1, l0, 1), (b0, b1, l0, -1)):
-            B.quad("concrete", [e0[0], y0 - th, e0[1]], [e1[0], y1 - th, e1[1]], [e1[0], y1 + 0.15, e1[1]], [e0[0], y0 + 0.15, e0[1]],
-                   [l[0] * s, 0, l[1] * s])
-            B.railing("rail", e0 - l * s * 0.15, e1 - l * s * 0.15, y0 + 0.1, y1 + 0.1, height=1.2, every=2.0, rails=(0.3, 0.7, 1.2))
-    # 橋脚（足もとから 1.5m より高い所だけ、8m ごと）
-    for k in range(0, len(pts), 4):
-        p = pts[k]
-        g = float(ground.surface(*p))
-        if ys[k] - g < 1.5:
-            continue
-        t, _ = side_of(pts, k)
-        B.box("concrete", [p[0], (g + ys[k] - 0.8) / 2, p[1]], (1.0, ys[k] - 0.8 - g + 0.3, BRIDGE_W - 1.6), (t[0], t[1]), "nobottom")
-    return deck
-
-
-def tunnel_building(B, Bsign, ground):
-    """パドックトンネルの建物：コンクリートの箱、上へ反った大きなひさし、外の階段の塔、白い円柱の看板"""
-    c = np.array(TUNNEL_C)
-    u = np.array(TUNNEL_U) / np.linalg.norm(TUNNEL_U)
-    v = np.array([u[1], -u[0]])                 # 広場（北東）の側
-    Lb, Db, Hb = TUNNEL_SIZE
-    corners = [c + u * su * Lb / 2 + v * sv * Db / 2 for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    g = min(float(ground.surface(*p)) for p in corners) - 0.3
-    gt = float(ground.surface(*(c + v * Db / 2)))     # 広場の側の地面（後ろは斜面で高い）
-    top = gt + Hb
-    B.hexa("concrete", [[p[0], g, p[1]] for p in corners], [[p[0], top, p[1]] for p in corners], top_mat="concrete_dark")
-    # 入口の口（広場の側の面に暗い開口）
-    ent = c + v * (Db / 2 + 0.05)
-    B.box("glass", [ent[0], gt + 1.6, ent[1]], (6.0, 3.2, 0.1), (u[0], u[1]), "all")
-    # 2階の窓の帯
-    B.box("glass", [ent[0], gt + 6.0, ent[1]], (Lb - 4.0, 1.6, 0.1), (u[0], u[1]), "all")
-    # ひさし：屋上から広場の側へ 9m 張り出し、先が上へ反る（厚い先端）
-    n = 6
-    prev = None
-    for k in range(n + 1):
-        f = k / n
-        out = -1.0 + f * 10.0                   # 箱の広場の側の面からの距離
-        y = top + 0.6 + 2.4 * f ** 2
-        a = c + v * (Db / 2 + out) - u * (Lb / 2 + 1.0)
-        b = c + v * (Db / 2 + out) + u * (Lb / 2 + 1.0)
-        thick = 0.5 + 0.9 * f
-        cur = (a, b, y, thick)
-        if prev:
-            pa, pb, py, pt = prev
-            B.quad("wing", [pa[0], py + pt, pa[1]], [pb[0], py + pt, pb[1]], [b[0], y + thick, b[1]], [a[0], y + thick, a[1]], [0, 1, 0])
-            B.quad("roof_under", [pa[0], py, pa[1]], [pb[0], py, pb[1]], [b[0], y, b[1]], [a[0], y, a[1]], [0, -1, 0])
-            for e0, e1, s in ((pa, a, -1), (pb, b, 1)):
-                B.quad("wing", [e0[0], py, e0[1]], [e1[0], y, e1[1]], [e1[0], y + thick, e1[1]], [e0[0], py + pt, e0[1]], [u[0] * s, 0, u[1] * s])
-        prev = cur
-    a, b, y, thick = prev
-    B.quad("wing", [a[0], y, a[1]], [b[0], y, b[1]], [b[0], y + thick, b[1]], [a[0], y + thick, a[1]], [v[0], 0, v[1]])
-    # ひさしの付け根の上の箱（屋上の機械室）
-    rc = c - v * 2.0
-    B.box("concrete", [rc[0], top + 1.5, rc[1]], (Lb * 0.6, 3.0, Db * 0.5), (u[0], u[1]), "nobottom")
-    # 外の階段の塔（北西の端と南東の端。鉄骨の枠と踊り場）
-    for su in (-1, 1):
-        sc = c + u * su * (Lb / 2 + 2.2) + v * 1.5
-        gs = float(ground.surface(*sc))
-        for y in np.arange(gs + 3.0, top + 0.1, 3.0):
-            B.box("steel", [sc[0], y, sc[1]], (4.0, 0.25, 5.0), (u[0], u[1]), "all")
-            B.railing("steel", sc - u * 2.0 + v * 2.5, sc + u * 2.0 + v * 2.5, y + 0.12, y + 0.12, height=1.1, every=1.0, rails=(0.5, 1.1))
-        for dx in (-1.9, 1.9):
-            for dz in (-2.4, 2.4):
-                p = sc + u * dx + v * dz
-                B.box("steel", [p[0], (gs + top) / 2, p[1]], (0.18, top - gs, 0.18), (u[0], u[1]), "nobottom")
-    # 白い円柱の看板（入口の左の前）
-    pc = c + v * (Db / 2 + 3.5) - u * (Lb / 2 - 3.0)
-    gp = float(ground.surface(*pc))
-    r, h = 1.5, 9.0
-    seg = 16
-    for k in range(seg):
-        a0, a1 = 2 * np.pi * k / seg, 2 * np.pi * (k + 1) / seg
-        p0 = pc + np.array([np.cos(a0), np.sin(a0)]) * r
-        p1 = pc + np.array([np.cos(a1), np.sin(a1)]) * r
-        nrm = np.array([np.cos((a0 + a1) / 2), 0, np.sin((a0 + a1) / 2)])
-        # 広場の側を向く4面に文字、ほかは白
-        facing = np.array([nrm[0], nrm[2]]) @ v
-        if facing > 0.75:
-            j = k % 2
-            Bsign.textured_quad("tunnel_label", [p0[0], gp, p0[1]], [p1[0], gp, p1[1]], [p1[0], gp + h, p1[1]], [p0[0], gp + h, p0[1]],
-                                (j * 0.5, 0.0, j * 0.5 + 0.5, 1.0), nrm)
-        else:
-            B.quad("white", [p0[0], gp, p0[1]], [p1[0], gp, p1[1]], [p1[0], gp + h, p1[1]], [p0[0], gp + h, p0[1]], nrm)
-        B.add("white", [[[pc[0], gp + h, pc[1]], [p0[0], gp + h, p0[1]], [p1[0], gp + h, p1[1]]]], [0, 1, 0])
+def nw_house(B, ground):
+    """広場の北西の建物：コンクリートの箱に白い平らな屋根、広場の側に窓の帯"""
+    poly = Polygon(NW_HOUSE)
+    gs = [float(ground.surface(*p)) for p in NW_HOUSE]
+    top = max(gs) + NW_HOUSE_H
+    B.prism("concrete", "roof_under", poly, min(gs) - 0.3, top)
+    B.prism("roof_under", "roof_under", poly.buffer(0.3, join_style="mitre"), top, top + 0.35)
+    a, b = np.array(NW_HOUSE[2]), np.array(NW_HOUSE[3])
+    d = (b - a) / np.linalg.norm(b - a)
+    c = (a + b) / 2
+    B.box("glass", [c[0], top - 1.6, c[1]], (float(np.linalg.norm(b - a)) - 2.0, 1.4, 0.1), d, "all")
     return top
 
 
@@ -415,18 +237,15 @@ def build():
     B = Builder(up=FLAT)
     Bsign = Builder()
     plaza_poly = plaza(B, ground)
-    y_canopy = entrance_canopy(B, Bsign, ground)
-    deck = footbridge(B, ground)
-    top = tunnel_building(B, Bsign, ground)
+    gate = build_gate(B, Bsign, ground)
+    passage = red_passage(B, ground)
+    top = nw_house(B, ground)
     stage_and_tents(B, ground)
 
     glb = Glb()
     mats = {k: glb.material(k, srgb_to_linear(c), metallic=m, roughness=r) for k, (c, m, r) in COLORS.items()}
-    mats["logo"] = glb.material("logo", image=logo_png(), mime="image/png", alpha="BLEND", double=False, unlit=False, roughness=0.7)
-    mats["gp_label"] = glb.material("gp_label", image=label_png("GPエントランス", (200, 32, 40)), mime="image/png", alpha="BLEND",
-                                    unlit=False, roughness=0.6)
-    mats["tunnel_label"] = glb.material("tunnel_label", image=vertical_label_png("パドックトンネル"), mime="image/png",
-                                        unlit=False, roughness=0.8)
+    mats["gp_label"] = glb.material("gp_label", image=gate_label_png(), mime="image/png", alpha="BLEND", unlit=False, roughness=0.6)
+    mats["info"] = glb.material("info", image=info_png(), mime="image/png", unlit=False, roughness=0.7)
     counts = {}
     for name, b_ in ((MODEL_ID, B), ("gp-square-signs", Bsign)):
         for k, v in b_.triangle_count().items():
@@ -434,7 +253,7 @@ def build():
         b_.rename(mats)
         b_.to_glb(glb, name)
     ring = [[round(float(x), 1), round(float(z), 1)] for x, z in list(plaza_poly.simplify(0.3).exterior.coords)[:-1]]
-    return glb, counts, ring, {"canopy": round(y_canopy, 1), "bridge": round(deck, 1), "tunnel": round(top, 1)}
+    return glb, counts, ring, {"canopy": round(gate.y(EDGE_TOP), 1), "passage": round(passage, 1), "house": round(top, 1)}
 
 
 def register(ring):
@@ -462,7 +281,7 @@ def main():
     glb.write(out)
     register(ring)
     print(f"{NAME}: 三角形 {sum(counts.values())}（{', '.join(f'{k} {v}' for k, v in counts.items())}）")
-    print(f"屋根の下 {info['canopy']}m  歩道橋 {info['bridge']}m  パドックトンネルの建物の屋上 {info['tunnel']}m  {out}  {out.stat().st_size // 1024}KB")
+    print(f"ゲートの屋根 {info['canopy']}m  通路の屋根 {info['passage']}m  北西の建物 {info['house']}m  {out}  {out.stat().st_size // 1024}KB")
 
 
 if __name__ == "__main__":
