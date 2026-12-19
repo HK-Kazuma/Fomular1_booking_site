@@ -43,8 +43,8 @@ TREES = {
 RUNOFF = 30.0          # コースの縁からこの距離(m)まではランオフ（芝・砂利）とみなし、木を置かない
 ROAD_WIDTH = {"trunk": 10.0, "trunk_link": 7.0, "secondary": 8.0, "tertiary": 7.0, "tertiary_link": 6.0,
               "unclassified": 5.0, "residential": 5.0, "service": 4.5}
-WHEEL_DIAMETER = 44.0    # 観覧車の直径(m)。OSMの土台の長さ（約48m）から
-WHEEL_HUB = 25.0         # 軸の高さ(m)
+WHEEL_DIAMETER = 44.0    # 観覧車の輪の直径(m)。ゴンドラはこの外側に付く（OSMの土台の長さ 約48m と航空写真から）
+WHEEL_HUB = 27.0         # 軸の高さ(m)。いちばん下のゴンドラが地面に当たらない高さ（全体で約51m）
 
 
 def cover_of(tags):
