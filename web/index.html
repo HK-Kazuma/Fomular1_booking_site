@@ -24,6 +24,7 @@
 
   <header class="topbar">
     <a class="brand" href="#" data-action="home">GRIDVIEW</a>
+    <nav class="lp-nav" aria-label="ページ内"><a href="#lp-event" data-action="scroll-down">イベント</a><a href="#lp-event" data-action="choose-circuit">サーキット</a></nav>
     <ol class="steps" aria-label="予約の手順">
       <li data-for="map">場所</li>
       <li data-for="area">エリア</li>
@@ -36,17 +37,72 @@
     </button>
   </header>
 
-  <!-- トップ（上空からの全体像） -->
-  <section class="hero" aria-labelledby="hero-title">
-    <p class="hero-event">日本グランプリ 2027<br>鈴鹿サーキット　4月2日（金）〜4日（日）</p>
-    <h1 id="hero-title">座ってから、<br>席を決める。</h1>
-    <p class="hero-lead">地形とスタンドを地図データから実寸で再現しました。気になる席をクリックすると、その席に座った視点でコースを見渡せます。</p>
-    <div class="hero-actions">
-      <button class="btn btn-primary btn-large" type="button" data-action="start">チケットを購入</button>
-      <button class="btn btn-ghost btn-large" type="button" data-action="opening">V2席に座ってみる</button>
+  <!-- トップ（上は現在の鈴鹿サーキットの3Dが背景に見える。下に案内） -->
+  <div class="landing" id="landing">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-inner">
+        <p class="hero-event">日本グランプリ 2027　鈴鹿サーキット　4月2日（金）〜4日（日）</p>
+        <h1 id="hero-title">座ってから、<br>席を決める。</h1>
+        <p class="hero-lead">地形とスタンドを地図データから実寸で再現しました。気になる席をクリックすると、その席に座った視点でコースを見渡せます。</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary btn-large" type="button" data-action="choose-circuit">チケットを購入</button>
+          <button class="btn btn-glass btn-large" type="button" data-action="opening">V2席に座ってみる</button>
+        </div>
+      </div>
+      <a class="hero-scroll" href="#lp-event" data-action="scroll-down" aria-label="下へ">SCROLL</a>
+    </section>
+
+    <div class="lp-body">
+      <section class="lp-section" id="lp-event">
+        <h2 class="lp-title"><span>EVENT</span>開催中のイベント</h2>
+        <article class="event-card">
+          <div class="event-date"><b>4/2</b><span>金 – 4/4 日</span></div>
+          <div class="event-main">
+            <h3>F1 日本グランプリ 2027</h3>
+            <p>鈴鹿サーキット（三重県）</p>
+          </div>
+          <button class="btn btn-primary" type="button" data-action="choose-circuit">席を探す</button>
+        </article>
+      </section>
+
+      <section class="lp-section">
+        <h2 class="lp-title"><span>FEATURES</span>GRIDVIEWの特長</h2>
+        <div class="lp-cards">
+          <div class="lp-card"><i>01</i><h3>実寸の3Dサーキット</h3><p>国土地理院の標高と地図データから、地形・コース・スタンドを実寸で再現。</p></div>
+          <div class="lp-card"><i>02</i><h3>座った視点で確認</h3><p>席を選ぶと、その席からコースがどう見えるかをそのまま体験できます。</p></div>
+          <div class="lp-card"><i>03</i><h3>席までの道のりも</h3><p>ゲートから席までのルートと、途中のトイレ・売店などを3Dで案内します。</p></div>
+        </div>
+      </section>
+
+      <section class="lp-section">
+        <h2 class="lp-title"><span>HOW TO</span>ご利用の流れ</h2>
+        <ol class="lp-flow">
+          <li><b>サーキットを選ぶ</b>「チケットを購入」から会場を選択</li>
+          <li><b>スタンドを選ぶ</b>3Dのサーキット上から気になるスタンドへ</li>
+          <li><b>席を選ぶ</b>エリア・列・席の順に絞り込み</li>
+          <li><b>眺めを確認して予約</b>座った視点を見てカートへ</li>
+        </ol>
+      </section>
+
+      <p class="hero-note">これはデモサイトです。日程・料金・空席はすべて架空で、実際の購入はできません。</p>
     </div>
-    <p class="hero-note">これはデモサイトです。日程・料金・空席はすべて架空で、実際の購入はできません。</p>
-  </section>
+  </div>
+
+  <!-- サーキット選択（いまは鈴鹿のみ） -->
+  <div class="circuit-select" id="circuit-select" role="dialog" aria-modal="true" aria-labelledby="cs-title" hidden>
+    <div class="cs-card">
+      <button class="cs-close" type="button" data-action="close-circuit" aria-label="閉じる">×</button>
+      <h2 id="cs-title">サーキットを選ぶ</h2>
+      <p class="cs-sub">観戦するサーキットを選んでください。</p>
+      <div class="cs-list">
+        <button class="cs-item" type="button" data-action="start">
+          <span class="cs-thumb" aria-hidden="true"></span>
+          <span class="cs-text"><b>鈴鹿サーキット</b><small>三重県鈴鹿市　日本GP 2027　4/2–4/4</small></span>
+          <span class="cs-go" aria-hidden="true">›</span>
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- 航空写真の下敷き（3Dの形と実物の位置を見比べる） -->
   <div class="photo-toggle" id="photo-toggle" hidden>

@@ -71,7 +71,8 @@ export function buildRoute(routes, seatId, gateId, terrain = new Map(), standId 
   }
   return {
     gateId,
-    gate: routes.gates?.[gateId] ?? null,
+    // 始まりのゲート（starts にあればそれ。1コーナー経由のルートは GPスクエアの出入り口ゲートから）
+    gate: routes.gates?.[routes.starts?.[gateId] ?? gateId] ?? null,
     entrance,
     segments,
     missing: segments.filter((s) => s.points.length < 2).map((s) => s.legId),

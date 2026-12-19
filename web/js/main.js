@@ -41,6 +41,32 @@ setSeatSpec(data.scene.seatSpec);
 const world = createWorld(canvas, look);
 const terrain = createTerrain(data);
 world.scene.add(terrain);
+
+// 地形の外側（真上から引くと白く見える所）を、単色の板1枚で埋める。地形の一番低い所より下に敷くので、地形とは重ならない
+{
+  let low = Infinity;
+  for (const h of data.heights) if (h < low) low = h;
+  // 色は地形の縁の頂点色の平均（地形と同じ光で照らして、境目をなじませる）
+  const colAttr = terrain.children[0]?.geometry?.getAttribute("color");
+  const edge = new THREE.Color(0xa3b283);
+  if (colAttr) {
+    const { nx, nz } = data.scene.terrain;
+    const sum = new THREE.Color(0, 0, 0);
+    let n = 0;
+    const add = (k) => { sum.r += colAttr.getX(k); sum.g += colAttr.getY(k); sum.b += colAttr.getZ(k); n++; };
+    for (let i = 0; i < nx; i++) { add(i); add((nz - 1) * nx + i); }
+    for (let j = 0; j < nz; j++) { add(j * nx); add(j * nx + nx - 1); }
+    edge.copy(sum).multiplyScalar(1 / n);
+  }
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: edge, roughness: 1, metalness: 0, fog: false }),
+  );
+  const t = data.scene.terrain;
+  ground.position.set(t.x0 + ((t.nx - 1) * t.spacing) / 2, low - 1, t.z0 + ((t.nz - 1) * t.spacing) / 2);
+  ground.name = "地形の外側";
+  world.scene.add(ground);
+}
 const track = createTrack(data);
 world.scene.add(track.group);
 const stands = createStands(data);
@@ -63,7 +89,10 @@ const rig = createRig(world, canvas);
 // 席までのルート線（席からの眺めの画面で「ルートを3Dで見る」を押したときだけ出す）
 const routeLine = createRouteLine(world, data.groundHeight);
 // ルートの近くの施設の札（トイレ・自販機・売店・授乳室・ゲート・席の入口）。ルート線と一緒に出す
-const facilityLayer = createFacilityPins(world, data.groundHeight);
+const facilityLayer = createFacilityPins(world, data.groundHeight, {
+  onOpen: (pin, pos) => flyToPin(pos),
+  onClose: () => { if (store.getState().routeView) flyToRoute(); },
+});
 const picker = PICK ? createPicker({ world, terrain, groundHeight: data.groundHeight, routes: data.routes }) : null;
 // 部品の名前（描画の負荷の計測で、部品ごとに数えるため）。名前の無い物（車・席など）は「その他」
 terrain.name = "地形";
@@ -274,6 +303,13 @@ function syncRouteLine(st, prev) {
   }
 }
 
+// 押した札（ゲート・席の入口・施設）の場所へ寄る。ルートの線が見える斜め上から
+function flyToPin(pos) {
+  if (!store.getState().routeView) return;
+  const target = new THREE.Vector3(pos.x, data.groundHeight(pos.x, pos.z), pos.z);
+  rig.flyToOrbit({ target, radius: 90, polar: 0.95, drone: true, limits: { maxPolar: 1.3, minDistance: 25, maxDistance: 3500 } });
+}
+
 // ルート全体が見える上空へ
 function flyToRoute() {
   const f = routeFrame(currentGuide().route, data.groundHeight);
@@ -310,6 +346,7 @@ store.subscribe((st, prev) => {
   renderHud();
   renderGuide();
   syncRouteLine(st, prev);
+  document.body.classList.toggle("route-view", st.step === "seat" && !!st.routeView);   // ルート案内のあいだはチケットのカードを消す
   paintScene();
 });
 
@@ -679,6 +716,14 @@ canvas.addEventListener("pointerup", (e) => {
   }
 });
 
+// ── トップの案内 ──
+const circuitSelect = document.getElementById("circuit-select");
+circuitSelect.addEventListener("click", (e) => { if (e.target === circuitSelect) circuitSelect.hidden = true; });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") circuitSelect.hidden = true; });
+document.getElementById("landing").addEventListener("scroll", (e) => {
+  document.body.classList.toggle("landing-scrolled", e.target.scrollTop > 40);
+}, { passive: true });
+
 // ── ボタン（data-action） ──
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-action]");
@@ -687,7 +732,10 @@ document.addEventListener("click", (e) => {
   if (playingShot) return;
   if (a === "home") { e.preventDefault(); goHero(); }
   else if (a === "opening") playOpening();
-  else if (a === "start") goMap({ fromHero: true });
+  else if (a === "choose-circuit") circuitSelect.hidden = false;
+  else if (a === "close-circuit") circuitSelect.hidden = true;
+  else if (a === "scroll-down") { e.preventDefault(); document.getElementById("lp-event").scrollIntoView({ behavior: "smooth" }); }
+  else if (a === "start") { circuitSelect.hidden = true; document.getElementById("landing").scrollTop = 0; goMap({ fromHero: true }); }
   else if (a === "pick-stand") pickStand(el.dataset.stand);
   else if (a === "pick-ticket") pickTicket(el.dataset.ticket);
   else if (a === "pick-section") pickArea(el.dataset.section);
