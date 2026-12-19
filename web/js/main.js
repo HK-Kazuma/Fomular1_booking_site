@@ -63,7 +63,10 @@ const rig = createRig(world, canvas);
 // 席までのルート線（席からの眺めの画面で「ルートを3Dで見る」を押したときだけ出す）
 const routeLine = createRouteLine(world, data.groundHeight);
 // ルートの近くの施設の札（トイレ・自販機・売店・授乳室・ゲート・席の入口）。ルート線と一緒に出す
-const facilityLayer = createFacilityPins(world, data.groundHeight);
+const facilityLayer = createFacilityPins(world, data.groundHeight, {
+  onOpen: (pin, pos) => flyToPin(pos),
+  onClose: () => { if (store.getState().routeView) flyToRoute(); },
+});
 const picker = PICK ? createPicker({ world, terrain, groundHeight: data.groundHeight, routes: data.routes }) : null;
 // 部品の名前（描画の負荷の計測で、部品ごとに数えるため）。名前の無い物（車・席など）は「その他」
 terrain.name = "地形";
@@ -272,6 +275,13 @@ function syncRouteLine(st, prev) {
     else if (MOBILE()) world.setViewShift(0, 0);   // スマホは上下ともカードがあるので、ずらさない
     else world.setViewShift(190, 110);
   }
+}
+
+// 押した札（ゲート・席の入口・施設）の場所へ寄る。ルートの線が見える斜め上から
+function flyToPin(pos) {
+  if (!store.getState().routeView) return;
+  const target = new THREE.Vector3(pos.x, data.groundHeight(pos.x, pos.z), pos.z);
+  rig.flyToOrbit({ target, radius: 90, polar: 0.95, drone: true, limits: { maxPolar: 1.3, minDistance: 25, maxDistance: 3500 } });
 }
 
 // ルート全体が見える上空へ

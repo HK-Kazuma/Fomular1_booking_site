@@ -19,7 +19,7 @@ const ICONS = {
   nursing: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 2h3v2.2h-3z"/><path d="M9 5h6l1 3H8z"/><path d="M8 9h8v11a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z"/><path d="M10 12h4M10 15h4M10 18h4" stroke="#fff" stroke-width="1.2"/></svg>`,
 };
 
-export function createFacilityPins(world, groundHeight, { onOpen } = {}) {
+export function createFacilityPins(world, groundHeight, { onOpen, onClose } = {}) {
   const root = document.createElement("div");
   root.id = "facility-pins";
   root.setAttribute("role", "group");
@@ -61,16 +61,18 @@ export function createFacilityPins(world, groundHeight, { onOpen } = {}) {
     pop.hidden = true;
     for (const it of items) it.el.classList.remove("is-open");
   }
-  function openPop(it) {
+  function openPop(it, fly = true) {
     openId = it.pin.id;
     pop.innerHTML = popHtml(it.pin);
     pop.hidden = false;
     for (const o of items) o.el.classList.toggle("is-open", o === it);
-    onOpen?.(it.pin);
+    if (fly) onOpen?.(it.pin, it.pos);   // 押した札の場所へカメラを寄せる（main.js）
     place(true);
   }
-  pop.addEventListener("click", (e) => { if (e.target.closest("[data-fac-close]")) closePop(); });
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId) closePop(); });
+  // 自分で閉じたとき（×・Esc・同じ札をもう一度）は、ルート全体の眺めへ戻る
+  function dismiss() { closePop(); onClose?.(); }
+  pop.addEventListener("click", (e) => { if (e.target.closest("[data-fac-close]")) dismiss(); });
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId) dismiss(); });
 
   /**
    * 札を出し直す
@@ -102,13 +104,13 @@ export function createFacilityPins(world, groundHeight, { onOpen } = {}) {
       el.setAttribute("aria-label", `${pin.typeLabel}：${pin.name}`);
       const [x, z] = pin.point;
       const it = { el, pin, pos: new THREE.Vector3(x, groundHeight(x, z) + LIFT, z) };
-      el.addEventListener("click", (e) => { e.stopPropagation(); if (openId === pin.id) closePop(); else openPop(it); });
+      el.addEventListener("click", (e) => { e.stopPropagation(); if (openId === pin.id) dismiss(); else openPop(it); });
       root.appendChild(el);
       items.push(it);
     }
     root.hidden = items.length === 0;
     const again = items.find((it) => it.pin.id === keepOpen);
-    if (again) openPop(again);
+    if (again) openPop(again, false);
     lastKey = "";
     place(true);
   }
