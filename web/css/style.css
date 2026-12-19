@@ -312,7 +312,15 @@ body[data-step="seat"] .photo-toggle { top: 132px; }
   padding: 16px 18px; pointer-events: auto; backdrop-filter: blur(10px); text-align: left;
 }
 .hud-guide[hidden] { display: none; }
-.guide-title { margin: 0 0 10px; font-size: 16px; }
+.guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.guide-title { margin: 0; font-size: 16px; }
+.guide-toggle {
+  flex: none; font: inherit; font-size: 12px; font-weight: 700; padding: 4px 10px; border: 1px solid var(--line);
+  border-radius: 999px; background: #fff; color: var(--ink); cursor: pointer;
+}
+.guide-toggle:hover { border-color: var(--purple); color: var(--purple); }
+.hud-guide.is-collapsed { width: auto; padding: 6px; border-radius: 999px; overflow: visible; }
+.hud-guide.is-collapsed .guide-show { font-size: 13px; padding: 7px 14px; }
 .guide-title small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-soft); }
 .guide-empty { font-size: 13px; color: var(--ink-soft); margin: 0; }
 .guide-gates { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
@@ -355,6 +363,7 @@ body[data-step="seat"] .photo-toggle { top: 132px; }
 .stand-route { font-size: 11px; color: var(--purple); }
 @media (max-width: 760px) {
   .hud-guide { top: 118px; left: 8px; right: 8px; width: auto; max-height: 34vh; padding: 12px 14px; }
+  .hud-guide.is-collapsed { left: auto; padding: 6px; }
 }
 
 /* ── カメラワーク（オープニング）中：文字を消して景色だけ見せる ─────── */

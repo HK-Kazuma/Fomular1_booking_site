@@ -241,6 +241,7 @@ function renderGuide() {
   if (el.hidden) return;
   const { guide, route } = currentGuide();
   const keep = el.scrollTop;
+  el.classList.toggle("is-collapsed", !!st.guideHidden);
   el.innerHTML = guideCard(guide, st, !!routeFrame(route, data.groundHeight));
   el.scrollTop = keep;
 }
@@ -685,6 +686,7 @@ document.addEventListener("click", (e) => {
     const err = store.addToCart(stand, section.id, st.row, st.seat);
     if (err) document.getElementById("hud-meta").textContent = err;
   }
+  else if (a === "toggle-guide") store.update({ guideHidden: !store.getState().guideHidden });
   else if (a === "guide-tab") store.update({ guideTab: el.dataset.tab });
   else if (a === "pick-gate") {
     store.update({ gate: el.dataset.gate });
