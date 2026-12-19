@@ -125,9 +125,19 @@ function guideRow(r) {
   </li>`;
 }
 
+// タイトルと、右の「非表示」ボタン（押すとボタンだけの表示になる）
+const guideHead = (sub = "") => `<div class="guide-head">
+      <h3 class="guide-title">席までの行き方${sub}</h3>
+      <button type="button" class="guide-toggle" data-action="toggle-guide" aria-expanded="true">非表示</button>
+    </div>`;
+
 export function guideCard(guide, st, canDraw) {
+  // 非表示のあいだは、開くボタンだけ
+  if (st.guideHidden) {
+    return `<button type="button" class="guide-toggle guide-show" data-action="toggle-guide" aria-expanded="false">席までの行き方を表示</button>`;
+  }
   if (!guide) {
-    return `<h3 class="guide-title">席までの行き方</h3>
+    return `${guideHead()}
       <p class="guide-empty">このスタンドの行き方は準備中です（いまはV1・V2・B2・C席に対応）。</p>`;
   }
   const tab = st.guideTab ?? "go";
@@ -140,7 +150,7 @@ export function guideCard(guide, st, canDraw) {
   const missing = route?.missing.length && canDraw
     ? `<p class="guide-note">線を引けていない区間：${route.segments.filter((s) => route.missing.includes(s.legId)).map((s) => esc(s.name)).join("、")}</p>` : "";
   return `
-    <h3 class="guide-title">席までの行き方<small>${esc(guide.name)}</small></h3>
+    ${guideHead(`<small>${esc(guide.name)}</small>`)}
     <div class="guide-gates" role="group" aria-label="入るゲート">
       ${guide.gates.map((g) => `<button type="button" data-action="pick-gate" data-gate="${g.id}" aria-pressed="${g.id === guide.gateId}">
         ${esc(g.name)}<small>${esc(g.distance)}</small></button>`).join("")}
