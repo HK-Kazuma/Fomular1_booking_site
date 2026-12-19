@@ -9,64 +9,99 @@
 //   ・描くのは最大60コマ/秒。操作していないときは30、しばらく触らない・別の窓を見ているときは15〜10
 //   ・影は「影の範囲が変わったとき」だけ描き直す（＋観覧車のために2秒ごと）
 //   ・AO はカメラが止まっているあいだは前の結果を使い回す（重ねる処理だけ毎回）
+//   ・手前の物から順に描く（後ろに隠れる画素の色を計算しない）
+//   ・席で見回しているあいだ（setLookAround）は、AO を粗く計算し、影の描き直しを間引く。止まったら元の細かさで描き直す
+//
+// 光・色・トーン・画質の数値は assets/look.json（js/scene/look.js）に置く。ここには数値を書かない
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { Pass } from "three/addons/postprocessing/Pass.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { resolveLook, color } from "./look.js";
 
-export const PAPER = 0xe4e6e3;
-// 空の画像（HDRI）：Poly Haven「Kloofendal 43° Clear (Pure Sky)」1k、CC0。assets/env/README.md 参照。
-// 読めなかったとき・?env=0 のときは、従来の空色ライト（HemisphereLight）と紙色の背景のまま
-const ENV_URL = "assets/env/sky_1k.hdr";
+// 空の画像（HDRI）：look.json の light.env。読めなかったとき・?env=0 のときは、空色ライト（HemisphereLight）と紙色の背景のまま
 const ENV_ON = new URLSearchParams(location.search).get("env") !== "0";
-const ENV_INTENSITY = 0.7;   // 環境光の強さ（scene.environmentIntensity）
-const HEMI_WITH_ENV = 0.45;  // 空の画像があるときは、全体を均一に照らす空色ライトを弱める
-const HEMI_FALLBACK = 1.6;
-const SUN_DIR = new THREE.Vector3(-0.55, 0.78, 0.3).normalize();
 
-export function createWorld(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "default" });
-  const dpr = Math.min(window.devicePixelRatio, 1.75);
+export function createWorld(canvas, look = resolveLook(null)) {
+  const L = look.light, R = look.render, Q = look.q;
+  const SUN_DIR = new THREE.Vector3(...L.sun.dir).normalize();
+  // 画面の縁のギザギザは、仕上げ（composer）の途中の絵で MSAA をかけて消す。
+  // composer を通すと renderer の antialias は効かないので、画面に直接描くときの分だけにする
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: Q.msaa === 0, powerPreference: "default" });
+  // 画質（look.json の quality）：draft は半分の大きさ、final は発表・録画用
+  const dpr = Q.pixelRatio >= 1 ? Math.min(window.devicePixelRatio, Q.pixelRatio) : window.devicePixelRatio * Q.pixelRatio;
   renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;   // 必要なときだけ needsUpdate で描き直す
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  // トーンマップ：既定は Neutral（色相と彩度を変えずに明るい所だけ丸める。Blender の「Standard」に近い）。
+  // ACES は全体がくすんで黄ばむので、HEX で決めた色がそのまま出ない
+  renderer.toneMapping = look.toneMapping;
+  renderer.toneMappingExposure = R.exposure;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.info.autoReset = false;          // 1コマぶん（影・AO・仕上げを含む）をまとめて数える（計測用）
 
+  // 手前の物から順に描く。Three.js の標準は物の原点までの距離で並べるが、ここの形は結合してあって原点がほぼ全部 (0,0,0) なので、
+  // 標準のままだと順番がでたらめになり、後ろに隠れる画素まで色を計算してしまう。形を囲む球の中心までの距離で並べる
+  const sortKey = new Map(), sortSphere = new THREE.Sphere();
+  let sortFrame = -1;
+  function distanceKey(o) {
+    if (sortFrame !== renderer.info.render.frame) { sortFrame = renderer.info.render.frame; sortKey.clear(); }
+    let k = sortKey.get(o);
+    if (k === undefined) {
+      const owner = o.isInstancedMesh ? o : o.geometry;
+      if (!owner.boundingSphere) owner.computeBoundingSphere();
+      sortSphere.copy(owner.boundingSphere).applyMatrix4(o.matrixWorld);
+      k = sortSphere.center.distanceToSquared(camera.position);
+      sortKey.set(o, k);
+    }
+    return k;
+  }
+  const nearFirst = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder
+    || distanceKey(a.object) - distanceKey(b.object) || a.id - b.id;
+  renderer.setOpaqueSort(nearFirst);
+  // AO の法線は全部の物を1つの材質で描く。同じ材質で種類の違う物（複数まとめて描く物・普通の物）を行き来すると、
+  // そのたびに材質の設定を調べ直して CPU を使うので、種類ごとにまとめてから手前の順にする
+  const kind = (o) => (o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0);
+  const byKind = (a, b) => kind(a.object) - kind(b.object) || nearFirst(a, b);
+
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(PAPER);
-  scene.fog = new THREE.Fog(PAPER, 6000, 15000);
+  scene.background = color(R.background);
+  scene.fog = new THREE.Fog(color(R.fog.color), R.fog.near, R.fog.far);
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.3, 20000);
   let forceRedraw = true;   // 次のコマで影とAOを必ず描き直す
 
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xc2c6c1, HEMI_FALLBACK);
+  const hemi = new THREE.HemisphereLight(color(L.hemi.sky), color(L.hemi.ground), L.hemi.intensity);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfffcf5, 2.6);
+  const sun = new THREE.DirectionalLight(color(L.sun.color), L.sun.intensity);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 6000;
   scene.add(sun, sun.target);
 
   // 影を落とす範囲：focus を中心に size m 四方
-  const lastShadow = { x: NaN, y: NaN, z: NaN, s: NaN };
+  // 影の地図の横・縦の向き（太陽から見た画面の右と上。lookAt と同じ決め方）
+  const SUN_RIGHT = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize();
+  const SUN_UP = new THREE.Vector3().crossVectors(SUN_DIR, SUN_RIGHT);
+  const LOOK_SHADOW_STEP = 6;   // 見回しているあいだは、範囲の中心がこの距離(m)動くまで影を描き直さない
+  const lastShadow = { u: NaN, v: NaN, s: NaN };
   function setShadowFocus(focus, size) {
     const s = THREE.MathUtils.clamp(size, 40, 1600);
-    // 影の格子と1テクセル単位でそろえて、カメラが動いても影がちらつかないようにする
+    // 影の地図の格子と1テクセル単位でそろえて、カメラが動いても影がちらつかないようにする
     const texel = (2 * s) / sun.shadow.mapSize.x;
-    const fx = Math.round(focus.x / texel) * texel;
-    const fz = Math.round(focus.z / texel) * texel;
+    const fu = focus.dot(SUN_RIGHT), fv = focus.dot(SUN_UP);
+    const u = Math.round(fu / texel) * texel, v = Math.round(fv / texel) * texel;
     // 範囲が前と同じなら描き直さない（止まっているあいだ影の計算はゼロ）
-    if (fx === lastShadow.x && fz === lastShadow.z && s === lastShadow.s && Math.abs(focus.y - lastShadow.y) < texel) return;
-    lastShadow.x = fx; lastShadow.y = focus.y; lastShadow.z = fz; lastShadow.s = s;
+    if (u === lastShadow.u && v === lastShadow.v && s === lastShadow.s) return;
+    if (lookMoving() && s === lastShadow.s && Math.hypot(u - lastShadow.u, v - lastShadow.v) < LOOK_SHADOW_STEP) return;
+    lastShadow.u = u; lastShadow.v = v; lastShadow.s = s;
     renderer.shadowMap.needsUpdate = true;
-    sun.target.position.set(fx, focus.y, fz);
+    sun.target.position.copy(focus).addScaledVector(SUN_RIGHT, u - fu).addScaledVector(SUN_UP, v - fv);
     sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 3000);
     const c = sun.shadow.camera;
     c.left = -s; c.right = s; c.top = s; c.bottom = -s;
@@ -74,15 +109,36 @@ export function createWorld(canvas) {
     sun.shadow.bias = -0.00002 * s;
     sun.shadow.normalBias = Math.max(0.02, s * 0.0006);
   }
+
+  // 席で見回しているか。動いているあいだ（止まって LOOK_SETTLE ms たつまで）だけ、影と AO の手間を減らす
+  const LOOK_SETTLE = 160;
+  let lookAround = false, movedAt = -Infinity, frameTime = 0;
+  const lookMoving = () => lookAround && frameTime - movedAt < LOOK_SETTLE;
   setShadowFocus(new THREE.Vector3(), 1500);
 
   // ── 後処理（AO） ──
-  const composer = new EffectComposer(renderer);
+  // 途中の絵は HalfFloat（明るい所を飛ばさずにトーンマップへ渡す）＋ MSAA
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Q.msaa });
+  const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(dpr);
   composer.addPass(new RenderPass(scene, camera));
   const ao = new GTAOPass(scene, camera, 1, 1);
-  ao.output = GTAOPass.OUTPUT.Default;
-  ao.blendIntensity = 0.9;
+  // 見回しているあいだ用の、解像度を下げた AO。作業用の絵を別に持ち、切り替えるときに作り直さない（作り直すと一瞬止まる）。
+  // 下げるのは AO の計算とぼかしだけ。深さと法線は ao の全解像度の絵を読む（深さまで粗くすると、斜めに見える面が暗くなる）
+  const lookAo = Q.lookAoScale < 1 ? new GTAOPass(scene, camera, 1, 1) : ao;
+  if (lookAo !== ao) {
+    lookAo.setGBuffer(ao.depthTexture, ao.normalTexture);
+    // 粗い画素の中心は、細かい画素の境目に当たる。そのまま深さを読むと位置が半画素ずれて、遠くの斜めの面が暗くなるので、
+    // 細かい画素の中心にそろえて読む
+    for (const m of [lookAo.gtaoMaterial, lookAo.pdMaterial]) {
+      const [head, body] = m.fragmentShader.split("void main() {");
+      m.fragmentShader = `${head}void main() {
+        vec2 fullSize = vec2( textureSize( tDepth, 0 ) );
+        vec2 snapUv = ( floor( vUv * fullSize ) + 0.5 ) / fullSize;
+        ${body.replaceAll("vUv", "snapUv")}`;
+    }
+  }
+  const aoPasses = new Set([ao, lookAo]);
   // 透ける物（金網など userData.noAO）は、陰の計算では無いものとして扱う。
   // そうしないと網が板として扱われ、向こう側の陰が消えて縁に黒いにじみが出る
   const hideForAo = ao.overrideVisibility.bind(ao);
@@ -90,22 +146,41 @@ export function createWorld(canvas) {
     hideForAo();
     scene.traverse((o) => { if (o.userData.noAO) o.visible = false; });
   };
+  for (const p of aoPasses) p.output = GTAOPass.OUTPUT.Off;   // 計算だけ。絵に重ねるのは仕上げ（下の output）
   // カメラが動いていないときは、陰の計算（法線を描く・AO・ぼかし）を飛ばして前の結果を重ねるだけにする。
   // 動く車は noAO なので、前の結果に車の陰が残ることはない
-  let aoReuse = false;
-  const fullAo = ao.render.bind(ao);
-  ao.render = (r, writeBuffer, readBuffer, dt, mask) => {
-    if (!aoReuse) return fullAo(r, writeBuffer, readBuffer, dt, mask);
-    const out = ao.renderToScreen ? null : writeBuffer;
-    ao.copyMaterial.uniforms.tDiffuse.value = readBuffer.texture;
-    ao.copyMaterial.blending = THREE.NoBlending;
-    ao.renderPass(r, ao.copyMaterial, out);
-    ao.blendMaterial.uniforms.intensity.value = ao.blendIntensity;
-    ao.blendMaterial.uniforms.tDiffuse.value = ao.pdRenderTarget.texture;
-    ao.renderPass(r, ao.blendMaterial, out);
+  let aoReuse = false, aoNow = ao;
+  const aoPass = new Pass();
+  aoPass.needsSwap = false;   // 途中の絵は描き換えない
+  aoPass.setSize = (w, h) => {
+    ao.setSize(w, h);
+    if (lookAo !== ao) lookAo.setSize(Math.ceil(w * Q.lookAoScale), Math.ceil(h * Q.lookAoScale));
   };
-  composer.addPass(ao);
-  composer.addPass(new OutputPass());
+  aoPass.render = (r, writeBuffer, readBuffer) => {
+    if (aoReuse) return;
+    scene.matrixWorldAutoUpdate = false;   // 物の位置は、直前に場面を描いたときに計算済み
+    r.setOpaqueSort(byKind);
+    if (aoNow !== ao) {   // 深さと法線（ao.render の前半と同じ）
+      ao.overrideVisibility();
+      ao.renderOverride(r, ao.normalMaterial, ao.normalRenderTarget, 0x7777ff, 1.0);
+      ao.restoreVisibility();
+    }
+    aoNow.render(r, writeBuffer, readBuffer);
+    r.setOpaqueSort(nearFirst);
+    scene.matrixWorldAutoUpdate = true;
+  };
+  composer.addPass(aoPass);
+  // 仕上げ：AO を掛ける → トーンマップ → 画面の色。AO だけを別に重ねると、MSAA の大きな絵をもう2回描くことになって重い
+  const output = new OutputPass();
+  output.uniforms.tAo = { value: null };
+  output.uniforms.aoIntensity = { value: L.ao.intensity };
+  const READ = "gl_FragColor = texture2D( tDiffuse, vUv );";
+  output.material.fragmentShader = output.material.fragmentShader
+    .replace("uniform sampler2D tDiffuse;", "uniform sampler2D tDiffuse;\n\t\tuniform sampler2D tAo;\n\t\tuniform float aoIntensity;")
+    .replace(READ, `${READ}\n\t\t\tgl_FragColor.rgb *= mix( vec3( 1.0 ), texture2D( tAo, vUv ).rgb, aoIntensity );`);
+  const drawOutput = output.render.bind(output);
+  output.render = (...args) => { output.uniforms.tAo.value = aoNow.gtaoMap; drawOutput(...args); };
+  composer.addPass(output);
 
   // AOの半径は「見ている距離」に合わせる（地図なら数十m、席なら数十cm）
   let aoRadius = -1;
@@ -114,8 +189,10 @@ export function createWorld(canvas) {
     if (Math.abs(r - aoRadius) / Math.max(aoRadius, 0.01) < 0.08) return;
     aoRadius = r;
     forceRedraw = true;
-    ao.updateGtaoMaterial({ radius: r, distanceExponent: 1.6, thickness: r * 1.2, scale: 1.0, samples: 16, screenSpaceRadius: false });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    for (const p of aoPasses) {
+      p.updateGtaoMaterial({ radius: r, distanceExponent: 1.6, thickness: r * 1.2, scale: 1.0, samples: Q.aoSamples, screenSpaceRadius: false });
+      p.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: Q.aoSamples });
+    }
   }
   setAoScale(2000);
 
@@ -229,10 +306,10 @@ export function createWorld(canvas) {
       compileAs(object, (o) => (o.userData.noAO ? null : ao.normalMaterial)),
     ]);
   }
-  // AO の計算とぼかし・重ねる処理（画面いっぱいの四角に描く。光の無い場面として描かれる）
+  // AO の計算とぼかし（画面いっぱいの四角に描く。光の無い場面として描かれる）
   function compilePasses() {
     const quads = new THREE.Scene(), geo = new THREE.PlaneGeometry(2, 2);
-    for (const m of [ao.gtaoMaterial, ao.pdMaterial, ao.copyMaterial, ao.blendMaterial]) quads.add(new THREE.Mesh(geo, m));
+    for (const m of [...aoPasses].flatMap((p) => [p.gtaoMaterial, p.pdMaterial])) quads.add(new THREE.Mesh(geo, m));
     return compileAs(quads, () => null, quads).finally(() => geo.dispose());
   }
   // 空の画像を読み、反射・環境光（scene.environment）と空の背景にする。失敗したら何も変えない（従来のライトのまま）。
@@ -242,13 +319,13 @@ export function createWorld(canvas) {
     const pmrem = new THREE.PMREMGenerator(renderer);
     try {
       const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 10000));
-      const hdr = await Promise.race([new RGBELoader().loadAsync(ENV_URL), timeout]);
+      const hdr = await Promise.race([new RGBELoader().loadAsync(L.env.url), timeout]);
       hdr.mapping = THREE.EquirectangularReflectionMapping;
       scene.environment = pmrem.fromEquirectangular(hdr).texture;
-      scene.environmentIntensity = ENV_INTENSITY;
+      scene.environmentIntensity = L.env.intensity;
       scene.background = scene.environment;
-      scene.backgroundIntensity = 1.0;
-      hemi.intensity = HEMI_WITH_ENV;
+      scene.backgroundIntensity = L.env.backgroundIntensity;
+      hemi.intensity = L.hemi.withEnv;   // 空の画像があるときは、全体を均一に照らす空色ライトを弱める
       hdr.dispose();
     } catch (err) {
       console.warn("空の画像（HDRI）を読めなかったので、従来のライトで表示します", err);
@@ -279,6 +356,7 @@ export function createWorld(canvas) {
     const interval = frameInterval(t);
     nextFrame = Math.max(nextFrame + interval, t);
     const dt = Math.min(clock.getDelta(), 0.1);
+    frameTime = t;
     if (Math.abs(shift.target - shift.now) > 0.5 || Math.abs(shift.targetY - shift.nowY) > 0.5) {
       const k = Math.min(1, dt * 4);
       shift.now += (shift.target - shift.now) * k;
@@ -293,7 +371,10 @@ export function createWorld(canvas) {
     if (t - lastRefresh > 2000) { forceRedraw = true; lastRefresh = t; }
     const moved = viewChanged();
     if (forceRedraw) renderer.shadowMap.needsUpdate = true;
-    aoReuse = !moved && !forceRedraw;
+    if (moved) movedAt = t;
+    const useAo = lookMoving() ? lookAo : ao;
+    aoReuse = !moved && !forceRedraw && useAo === aoNow;
+    aoNow = useAo;
     forceRedraw = false;
     const shadow = renderer.shadowMap.needsUpdate;
     renderer.info.reset();
@@ -306,7 +387,7 @@ export function createWorld(canvas) {
   });
 
   return {
-    renderer, scene, camera, sun,
+    renderer, scene, camera, sun, composer, look,
     onFrame: (fn) => frameFns.add(fn),
     onRendered: (fn) => { renderedFns.add(fn); return () => renderedFns.delete(fn); },
     wake,                                        // しばらく60コマ/秒で描く（演出・操作中）
@@ -314,6 +395,7 @@ export function createWorld(canvas) {
     compile,                                     // 後から足す物のシェーダーを裏で組み立てる（Promise）
     invalidate: () => { forceRedraw = true; },   // 形が変わった（屋根を外した等）：影とAOを描き直す
     setViewShift: (x, y = 0) => { shift.target = x; shift.targetY = y; },
+    setLookAround: (on) => { lookAround = on; },  // 席で見回しているあいだか（動いているあいだだけ影と AO の手間を減らす）
     setShadowFocus, setAoScale,
   };
 }

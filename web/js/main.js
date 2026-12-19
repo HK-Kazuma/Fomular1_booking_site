@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { loadAssets } from "./data.js";
 import { createWorld } from "./scene/world.js";
+import { loadLook } from "./scene/look.js";
 import { createTerrain } from "./scene/terrain.js";
 import { createTrack } from "./scene/track.js";
 import { createStands } from "./scene/stands.js";
@@ -14,6 +15,8 @@ import { createModels } from "./scene/models.js";
 import { createStats } from "./ui/stats.js";
 import { PICK, createPicker } from "./ui/pick.js";
 import { createRig } from "./camera/rig.js";
+import { createShotPath, lensToFov } from "./camera/shot.js";
+import { REVIEWING, runReview } from "./ui/review.js";
 import { createLabels } from "./ui/labels.js";
 import { mapPanel, ticketPanel, guideCard, yen } from "./ui/panel.js";
 import { toGuide, guideSummary, defaultGate } from "./booking/guide.js";
@@ -30,11 +33,11 @@ tooltip.className = "tooltip";
 tooltip.hidden = true;
 document.body.appendChild(tooltip);
 
-const data = await loadAssets();
+const [data, look] = await Promise.all([loadAssets(), loadLook()]);
 setSeatSpec(data.scene.seatSpec);
 
 // ── 3Dシーンを組み立てる ──
-const world = createWorld(canvas);
+const world = createWorld(canvas, look);
 const terrain = createTerrain(data);
 world.scene.add(terrain);
 const track = createTrack(data);
@@ -74,7 +77,9 @@ const fwd = new THREE.Vector3();
 world.onFrame(() => {
   const cam = world.camera;
   let focus, dist, nearDist;
-  if (rig.mode === "orbit" || rig.mode === "drift" || (rig.mode === "flying" && !rig.toEye)) {
+  const atSeat = !(rig.mode === "orbit" || rig.mode === "drift" || rig.mode === "still" || (rig.mode === "flying" && !rig.toEye));
+  world.setLookAround(atSeat);
+  if (!atSeat) {
     // 飛行中は controls.target が行き先へ向かって動いている
     focus = rig.controls.target;
     dist = cam.position.distanceTo(focus);
@@ -290,6 +295,68 @@ store.subscribe((st, prev) => {
   syncRouteLine(st, prev);
   paintScene();
 });
+
+// ── カメラワーク（look.json の shots） ──
+// 席の目の位置と、そこから見るコースの点（席を選んだときと同じ決め方）
+function seatEye(section, row, seat) {
+  const e = eyePosition(section, row, seat);
+  const near = track.path.nearest(e.x, e.z);
+  return { eye: new THREE.Vector3(e.x, e.y, e.z), lookAt: new THREE.Vector3(near.point[0], near.point[1] + 1, near.point[2]) };
+}
+// shots の席（売り切れなら同じ列の近い空席）
+function shotSeat(shot) {
+  const sd = shot?.seat;
+  const hitSec = sd && data.sectionIndex.get(sd.section);
+  if (!hitSec) return null;
+  const { stand, section } = hitSec;
+  const row = Math.min(sd.row, section.rows - 1);
+  const n = section.rowSeats[row];
+  for (let d = 0; d < n; d++) {
+    for (const s of [sd.seat + d, sd.seat - d]) {
+      if (s >= 0 && s < n && !isSold(section, row, s)) return { stand, section, row, seat: s, ticket: sd.ticket ?? "adult" };
+    }
+  }
+  return null;
+}
+// キーの "current"・"seat" を実際の値にして、曲線を作る
+function shotPath(name) {
+  const shot = look.shots[name];
+  if (!shot?.keys?.length) return null;
+  const cam = world.camera;
+  const seat = shotSeat(shot);
+  const end = seat && seatEye(seat.section, seat.row, seat.seat);
+  const v = (x, which) => {
+    if (x === "current") return which === "pos" ? cam.position.clone() : rig.controls.target.clone();
+    if (x === "seat") return which === "pos" ? end.eye.clone() : end.lookAt.clone();
+    return new THREE.Vector3(...x);
+  };
+  const fov = (lens) => (lens === "current" ? cam.fov : lens === "seat" ? 55 : lensToFov(lens, cam.aspect));
+  const keys = shot.keys.map((k) => ({ t: k.t, pos: v(k.pos, "pos"), target: v(k.target, "target"), fov: fov(k.lens) }));
+  return Object.assign(createShotPath(keys), { seat, end, duration: shot.duration ?? 6 });
+}
+
+// オープニング：真上から、決めた席の目線まで一続きのカメラワークで降りる。着いたら「席からの眺め」の画面
+let playingShot = false;
+async function playOpening(name = "opening") {
+  if (playingShot || rig.mode === "flying") return;
+  const path = shotPath(name);
+  if (!path?.seat) return;
+  const { stand, section, row, seat, ticket } = path.seat;
+  playingShot = true;
+  closeModal();
+  viewed = null;
+  hover.standId = null; hover.sectionId = null; hover.row = null; hover.seat = null;
+  document.body.classList.add("is-shot");   // 飛んでいるあいだは文字を消して、景色だけ見せる
+  seats.show(stand);
+  stands.hideSeatRows(stand.id);
+  labels.showSections(stand);
+  paintScene();
+  await rig.playShot(path, { duration: path.duration, end: { ...path.end, fov: 55 } });
+  const gate = data.seatGuides ? defaultGate(data.seatGuides, stand.id) : null;
+  store.update({ step: "seat", ticketType: ticket, standId: stand.id, sectionId: section.id, row, seat, gate, guideTab: "go", routeView: false });
+  document.body.classList.remove("is-shot");
+  playingShot = false;
+}
 
 // ── 手順の移動 ──
 // いまカメラが寄っている場所（エリア全体なら row: null）。同じ場所をもう一度選んだときはカメラを動かさない
@@ -600,7 +667,9 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-action]");
   if (!el || el.dataset.action === "day") return;
   const a = el.dataset.action;
+  if (playingShot) return;
   if (a === "home") { e.preventDefault(); goHero(); }
+  else if (a === "opening") playOpening();
   else if (a === "start") goMap({ fromHero: true });
   else if (a === "pick-stand") pickStand(el.dataset.stand);
   else if (a === "pick-ticket") pickTicket(el.dataset.ticket);
@@ -675,8 +744,18 @@ world.prepare().then(() => {
   const off = world.onRendered(() => {
     off();
     requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
+    // ?shots・?sheet・?check：見え方の確認（ui/review.js）
+    if (REVIEWING) {
+      runReview({
+        world, rig, data, look, standById, shots: look.shots, shotPath,
+        groups: [models.group, structures.group],
+      });
+    }
+    // ?shot=opening：開いたらすぐカメラワークを再生する（発表の録画用）
+    const autoShot = new URLSearchParams(location.search).get("shot");
+    if (autoShot && !REVIEWING) setTimeout(() => playOpening(autoShot), 800);
   });
 });
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, world, photo, models, stats, picker, routeLine, pickStand, pickArea, pickRow, pickSeat, goMap };
+window.gridview = { store, rig, data, world, look, photo, models, stats, picker, routeLine, pickStand, pickArea, pickRow, pickSeat, goMap, playOpening, shotPath };

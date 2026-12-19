@@ -2,11 +2,14 @@
 //   orbit … 地図・スタンドを見る（ドラッグで回転、右ドラッグ/2本指で移動、ホイールでズーム）
 //   look  … 席に座った視点（ドラッグで見回す、ホイールでズーム）
 //   drift … トップ画面。真上からゆっくり回る
+//   shot  … look.json のカメラワーク（キーフレーム）を再生する（camera/shot.js）
+//   still … 確認用。決めた位置から動かない（?shots・?sheet）
 //
 // 手順のあいだの移動は「ドローン」：目的地へほぼまっすぐ、約1秒でぐっと近づいて減速しながら止まる。
 // 向きは左右（yaw）と上下（pitch）を別々になめらかに変えるので、カメラが傾いたり裏返ったりしない。
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { orient, orientState } from "./shot.js";
 
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -61,7 +64,24 @@ export function createRig(world, canvas) {
   let mode = "drift";
   let flight = null;
   let toEye = false; // 席への移動中か
-  const look = { yaw: 0, pitch: 0, fov: 55, dragging: false, lx: 0, ly: 0 };
+  // yaw・pitch・fov … いまの向きと画角 / to … 操作で決まる行き先。毎コマ to へなめらかに近づける（LOOK_FOLLOW 秒でおよそ2/3）。
+  // マウスの知らせが届く間隔はまちまちなので、そのまま向きにすると動きがガタつく
+  const LOOK_FOLLOW = 0.05;
+  const look = { yaw: 0, pitch: 0, fov: 55, to: { yaw: 0, pitch: 0, fov: 55 }, dragging: false, lx: 0, ly: 0 };
+  function setLook(yaw, pitch, fov) {
+    Object.assign(look, { yaw, pitch, fov });
+    Object.assign(look.to, { yaw, pitch, fov });
+    applyLook();
+  }
+  function followLook(dt) {
+    const d = { yaw: look.to.yaw - look.yaw, pitch: look.to.pitch - look.pitch, fov: look.to.fov - look.fov };
+    if (!d.yaw && !d.pitch && !d.fov) return;
+    const near = Math.abs(d.yaw) < 1e-4 && Math.abs(d.pitch) < 1e-4 && Math.abs(d.fov) < 0.01;
+    const k = near ? 1 : 1 - Math.exp(-dt / LOOK_FOLLOW);
+    for (const key of ["yaw", "pitch", "fov"]) look[key] = near ? look.to[key] : look[key] + d[key] * k;
+    applyLook();
+    world.wake(200);
+  }
 
   // ── 球面座標（target からの距離・真上からの角度・方位）でカメラを置く ──
   function placeSpherical(target, radius, polar, azimuth) {
@@ -197,17 +217,58 @@ export function createRig(world, canvas) {
             },
             done() {
               camera.position.copy(eye);
-              look.yaw = Math.atan2(dir.x, dir.z);
-              look.pitch = Math.asin(dir.y);
-              look.fov = 55;
               mode = "look";
-              applyLook();
+              setLook(Math.atan2(dir.x, dir.z), Math.asin(dir.y), 55);
               resolve();
             },
           };
         },
       });
     });
+  }
+
+  // カメラワーク（camera/shot.js の createShotPath）を duration 秒で再生する。
+  // end を渡すと、終わったらその席の目線（look モード）になる
+  function playShot(path, { duration, end } = {}) {
+    const pose = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 35 };
+    const up = orientState(camera);
+    mode = "flying";
+    toEye = false;   // 影・AOの範囲は注視点に合わせる（main.js）
+    controls.enabled = false;
+    return new Promise((resolve) => {
+      flight = {
+        t: 0, duration, linear: true,
+        step(_, t) {
+          path.sample(t, pose);
+          camera.position.copy(pose.pos);
+          orient(camera, pose.pos, pose.target, up);
+          camera.fov = pose.fov; camera.updateProjectionMatrix();
+          controls.target.copy(pose.target);
+        },
+        done() {
+          if (end) {
+            const dir = new THREE.Vector3().subVectors(end.lookAt, end.eye).normalize();
+            camera.position.copy(end.eye);
+            mode = "look";
+            setLook(Math.atan2(dir.x, dir.z), Math.asin(dir.y), end.fov ?? 55);
+          } else mode = "still";
+          resolve();
+        },
+      };
+    });
+  }
+
+  // 確認用：決めた位置・注視点・画角でカメラを止める
+  function setPose({ pos, target, fov, quaternion }) {
+    flight = null;
+    mode = "still";
+    toEye = false;
+    controls.enabled = false;
+    camera.position.copy(pos);
+    if (quaternion) camera.quaternion.copy(quaternion);
+    else camera.lookAt(target);
+    controls.target.copy(target);
+    if (fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
 
   function lookTarget() {
@@ -241,17 +302,15 @@ export function createRig(world, canvas) {
   canvas.addEventListener("pointermove", (e) => {
     if (mode !== "look" || !look.dragging) return;
     const k = 0.0035 * (look.fov / 55);
-    look.yaw += (e.clientX - look.lx) * k;
-    look.pitch = THREE.MathUtils.clamp(look.pitch + (e.clientY - look.ly) * k, -1.2, 1.2);
+    look.to.yaw += (e.clientX - look.lx) * k;
+    look.to.pitch = THREE.MathUtils.clamp(look.to.pitch + (e.clientY - look.ly) * k, -1.2, 1.2);
     look.lx = e.clientX; look.ly = e.clientY;
-    applyLook();
   });
   canvas.addEventListener("pointerup", () => { look.dragging = false; });
   canvas.addEventListener("wheel", (e) => {
     if (mode !== "look") return;
     e.preventDefault();
-    look.fov = THREE.MathUtils.clamp(look.fov + e.deltaY * 0.03, 12, 75);
-    applyLook();
+    look.to.fov = THREE.MathUtils.clamp(look.to.fov + e.deltaY * 0.03, 12, 75);
   }, { passive: false });
 
   let last = performance.now();
@@ -263,7 +322,7 @@ export function createRig(world, canvas) {
       world.wake(200);   // 飛んでいるあいだは60コマ/秒
       flight.t += real / flight.duration;
       const t = Math.min(1, flight.t);
-      flight.step(ease(t), t);
+      flight.step(flight.linear ? t : ease(t), t);
       if (flight.t >= 1) { const f = flight; flight = null; f.done(); }
       return;
     }
@@ -272,10 +331,12 @@ export function createRig(world, canvas) {
       placeSpherical(driftState.target, driftState.radius, 0.0001, driftState.az);
     }
     if (mode === "orbit") controls.update();
+    if (mode === "look") followLook(real);
   });
 
   return {
-    camera, controls, flyToOrbit, flyToEye, setDrift,
+    camera, controls, flyToOrbit, flyToEye, setDrift, playShot, setPose,
+    get lookFov() { return look.fov; },
     get mode() { return mode; },
     get toEye() { return toEye; },
     get spherical() { return currentSpherical(); },

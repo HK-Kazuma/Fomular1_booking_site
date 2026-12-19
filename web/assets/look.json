@@ -1,0 +1,50 @@
+{
+  "_about": "見た目の設定（光・色・トーン・画質・カメラのキー）。コードを触らずに、ここだけ変えて見た目を調整する。読み方は js/scene/look.js。色は画面の色（sRGB の #rrggbb）で書けば、Three.js がリニアに直して使う",
+
+  "render": {
+    "_toneMapping": "neutral … 色を変えずに明るい所だけ丸める（Blender の Standard に近い。ACES は色がくすむ・黄ばむ）。ほかに aces / agx / none",
+    "toneMapping": "neutral",
+    "exposure": 0.92,
+    "background": "#e4e6e3",
+    "fog": { "color": "#dfe4e6", "near": 5000, "far": 15000 }
+  },
+
+  "light": {
+    "_sun": "太陽：dir は太陽の方向（上が y）。鈴鹿の決勝（4月・14時ごろ）の南西の高い太陽",
+    "sun": { "dir": [-0.55, 0.78, 0.3], "color": "#fff8ef", "intensity": 2.9 },
+    "_hemi": "空色ライト（空の画像が読めないとき用。空の画像があるときは withEnv の強さに下げる）",
+    "hemi": { "sky": "#ffffff", "ground": "#bfc4b8", "intensity": 1.6, "withEnv": 0.35 },
+    "_env": "空の画像（HDRI）。Poly Haven「Kloofendal 43° Clear (Pure Sky)」1k、CC0。assets/env/README.md",
+    "env": { "url": "assets/env/sky_1k.hdr", "intensity": 0.8, "backgroundIntensity": 0.95 },
+    "ao": { "intensity": 0.9 }
+  },
+
+  "quality": {
+    "_about": "?quality=draft|normal|final。draft は半分の大きさで速く（確認用）、final は発表・録画用。指定しなければ normal。lookAoScale は、席で見回しているあいだだけの AO（陰）の解像度の倍率（止まると 1 に戻る）",
+    "draft":  { "pixelRatio": 0.5,  "msaa": 0, "shadowMap": 2048, "aoSamples": 8,  "lookAoScale": 0.5 },
+    "normal": { "pixelRatio": 1.75, "msaa": 4, "shadowMap": 4096, "aoSamples": 16, "lookAoScale": 0.5 },
+    "final":  { "pixelRatio": 2.0,  "msaa": 8, "shadowMap": 8192, "aoSamples": 24, "lookAoScale": 1 }
+  },
+
+  "shots": {
+    "_about": "カメラワーク。キーは時間（0〜1。全体にイーズをかけたあとの進み具合）・位置・注視点・レンズ（mm、35mm判）。位置と注視点は m（1単位＝1m）。\"current\" はいまのカメラ、\"seat\" は seat の席の目の位置（注視点は席から見たコース）。キーのあいだは曲線でつなぎ、全体にイーズイン／アウトをかける",
+    "opening": {
+      "label": "真上から、V2席の目線まで",
+      "duration": 7.0,
+      "seat": { "stand": "V2", "section": "V2-2", "row": 12, "seat": 10, "ticket": "adult" },
+      "keys": [
+        { "t": 0.0,  "pos": "current", "target": "current", "lens": "current" },
+        { "t": 0.32, "pos": [1065, 330, -178], "target": [507, 40, 89], "lens": 35 },
+        { "t": 0.72, "pos": [686, 60, -33], "target": [633, 36, 37], "lens": 28 },
+        { "t": 1.0,  "pos": "seat", "target": "seat", "lens": "seat" }
+      ]
+    }
+  },
+
+  "review": {
+    "_about": "見え方の確認（?shots=スタンドのID）。正面・斜め45°・人の目線（1.6m）の3つのカメラ。人形は 1.8m",
+    "eyeHeight": 1.6,
+    "personHeight": 1.8,
+    "sheetFrames": 12
+  }
+}
