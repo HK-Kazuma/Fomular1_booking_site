@@ -42,13 +42,6 @@ function terrainByLeg(guides) {
   return map;
 }
 
-// 始まりのゲートとは別に、線が通るゲート（starts があり、その点を線が通るときだけ。V席は通らないので null）
-function passesGate(routes, gateId, segments) {
-  const gate = routes.starts?.[gateId] ? routes.gates?.[gateId] : null;
-  if (!gate?.point) return null;
-  return segments.some((s) => s.points.some(([x, z]) => x === gate.point[0] && z === gate.point[1])) ? gate : null;
-}
-
 /**
  * ゲートから席までのルート（線を引くための形）。点は routes.json のとおり、ゲート側 → 席側の向き
  * @param routes  routes.json
@@ -78,9 +71,8 @@ export function buildRoute(routes, seatId, gateId, terrain = new Map(), standId 
   }
   return {
     gateId,
-    // 始まりのゲート（starts にあればそれ。1コーナーのルートは GPスクエアの出入り口ゲートから）と、途中で通るゲート
+    // 始まりのゲート（starts にあればそれ。1コーナー経由のルートは GPスクエアの出入り口ゲートから）
     gate: routes.gates?.[routes.starts?.[gateId] ?? gateId] ?? null,
-    via: passesGate(routes, gateId, segments),
     entrance,
     segments,
     missing: segments.filter((s) => s.points.length < 2).map((s) => s.legId),
@@ -258,10 +250,6 @@ export function facilityPins(facilities, guides, route, seatId, types = FACILITY
     if (route.gate?.point) {
       pins.push({ id: `gate-${route.gateId}`, type: "gate", short: "G", typeLabel: "ゲート", name: route.gate.name, point: route.gate.point,
         badges: badgesOf("確認済み(公式)"), position, sources: srcOf(["gate"]), note: route.gate.note ?? null, kind: "gate" });
-    }
-    if (route.via?.point) {
-      pins.push({ id: `via-${route.gateId}`, type: "gate", short: "G", typeLabel: "通るゲート", name: route.via.name, point: route.via.point,
-        badges: badgesOf("確認済み(公式)"), position, sources: srcOf(["gate"]), note: route.via.note ?? null, kind: "gate" });
     }
     if (route.entrance?.point) {
       pins.push({ id: "entrance", type: "gate", short: "席", typeLabel: "席の入口", name: route.entrance.name, point: route.entrance.point,

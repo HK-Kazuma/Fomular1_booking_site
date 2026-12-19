@@ -151,7 +151,6 @@ export function createRouteLine(world, groundHeight) {
       }
       buildArrows(chain);
       if (route.gate?.point) group.add(gatePin(route.gate.point));
-      if (route.via?.point) group.add(gatePin(route.via.point, entranceMat, 22));   // 通るゲート（1コーナー）
       if (route.entrance?.point) group.add(gatePin(route.entrance.point, entranceMat, 22));
       group.visible = group.children.length > 0;
       world.wake();
