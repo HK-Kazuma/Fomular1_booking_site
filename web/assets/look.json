@@ -20,7 +20,7 @@
   },
 
   "quality": {
-    "_about": "?quality=draft|normal|final。draft は半分の大きさで速く（確認用）、final は発表・録画用。指定しなければ normal。lookAoScale は、席で見回しているあいだだけの AO（陰）の解像度の倍率（止まると 1 に戻る）",
+    "_about": "?quality=draft|normal|final。draft は半分の大きさで速く（確認用）、final は発表・録画用。指定しなければ normal。lookAoScale は、カメラが動いているあいだだけの AO（陰）の解像度の倍率（止まると 1 に戻る）",
     "draft":  { "pixelRatio": 0.5,  "msaa": 0, "shadowMap": 2048, "aoSamples": 8,  "lookAoScale": 0.5 },
     "normal": { "pixelRatio": 1.75, "msaa": 4, "shadowMap": 4096, "aoSamples": 16, "lookAoScale": 0.5 },
     "final":  { "pixelRatio": 2.0,  "msaa": 8, "shadowMap": 8192, "aoSamples": 24, "lookAoScale": 1 }

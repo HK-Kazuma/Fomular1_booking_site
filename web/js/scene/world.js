@@ -7,10 +7,11 @@
 //
 // 電池を減らす工夫（見た目は変えない）：
 //   ・描くのは最大60コマ/秒。操作していないときは30、しばらく触らない・別の窓を見ているときは15〜10
-//   ・影は「影の範囲が変わったとき」だけ描き直す（＋観覧車のために2秒ごと）
+//   ・影は「影の範囲が変わったとき」だけ描き直す（＋観覧車のために2秒ごと）。カメラが動いているあいだは少し広めに描いておき、
+//     見ている範囲がそこからはみ出すまで使い回す。止まったらぴったりの範囲で描き直す
 //   ・AO はカメラが止まっているあいだは前の結果を使い回す（重ねる処理だけ毎回）
 //   ・手前の物から順に描く（後ろに隠れる画素の色を計算しない）
-//   ・席で見回しているあいだ（setLookAround）は、AO を粗く計算し、影の描き直しを間引く。止まったら元の細かさで描き直す
+//   ・カメラが動いているあいだは AO を粗く計算する。止まったら元の細かさで描き直す
 //
 // 光・色・トーン・画質の数値は assets/look.json（js/scene/look.js）に置く。ここには数値を書かない
 import * as THREE from "three";
@@ -73,7 +74,7 @@ export function createWorld(canvas, look = resolveLook(null)) {
   scene.fog = new THREE.Fog(color(R.fog.color), R.fog.near, R.fog.far);
 
   const camera = new THREE.PerspectiveCamera(35, 1, 0.3, 20000);
-  let forceRedraw = true;   // 次のコマで影とAOを必ず描き直す
+  let forceShadow = true, forceAo = true;   // 次のコマで影・AOを必ず描き直す
 
   const hemi = new THREE.HemisphereLight(color(L.hemi.sky), color(L.hemi.ground), L.hemi.intensity);
   scene.add(hemi);
@@ -88,17 +89,29 @@ export function createWorld(canvas, look = resolveLook(null)) {
   // 影の地図の横・縦の向き（太陽から見た画面の右と上。lookAt と同じ決め方）
   const SUN_RIGHT = new THREE.Vector3(0, 1, 0).cross(SUN_DIR).normalize();
   const SUN_UP = new THREE.Vector3().crossVectors(SUN_DIR, SUN_RIGHT);
-  const LOOK_SHADOW_STEP = 6;   // 見回しているあいだは、範囲の中心がこの距離(m)動くまで影を描き直さない
+  const LOOK_SHADOW_STEP = 6;   // 席で見回しているあいだは、範囲の中心がこの距離(m)動くまで影を描き直さない
+  const MOVE_MARGIN = 1.3;      // カメラが動いているあいだは、影の範囲をこの倍に広げて描いておく
+  const MOVE_COARSEST = 2;      // 広げた範囲が、いま要る範囲のこの倍を超えたら（近づいて影が粗くなったら）描き直す
   const lastShadow = { u: NaN, v: NaN, s: NaN };
   function setShadowFocus(focus, size) {
-    const s = THREE.MathUtils.clamp(size, 40, 1600);
+    const need = THREE.MathUtils.clamp(size, 40, 1600);
+    const fu = focus.dot(SUN_RIGHT), fv = focus.dot(SUN_UP);
+    const off = Math.hypot(fu - lastShadow.u, fv - lastShadow.v);
+    let s = need;
+    if (camMoving()) {
+      if (lookAround) {
+        if (s === lastShadow.s && off < LOOK_SHADOW_STEP) return;
+      } else {
+        // 飛行中・ズーム中は毎コマ範囲が変わる。前に描いた範囲に収まっていれば、そのまま使う
+        if (off + need <= lastShadow.s && lastShadow.s <= need * MOVE_COARSEST) return;
+        s = need * MOVE_MARGIN;
+      }
+    }
     // 影の地図の格子と1テクセル単位でそろえて、カメラが動いても影がちらつかないようにする
     const texel = (2 * s) / sun.shadow.mapSize.x;
-    const fu = focus.dot(SUN_RIGHT), fv = focus.dot(SUN_UP);
     const u = Math.round(fu / texel) * texel, v = Math.round(fv / texel) * texel;
     // 範囲が前と同じなら描き直さない（止まっているあいだ影の計算はゼロ）
     if (u === lastShadow.u && v === lastShadow.v && s === lastShadow.s) return;
-    if (lookMoving() && s === lastShadow.s && Math.hypot(u - lastShadow.u, v - lastShadow.v) < LOOK_SHADOW_STEP) return;
     lastShadow.u = u; lastShadow.v = v; lastShadow.s = s;
     renderer.shadowMap.needsUpdate = true;
     sun.target.position.copy(focus).addScaledVector(SUN_RIGHT, u - fu).addScaledVector(SUN_UP, v - fv);
@@ -110,27 +123,29 @@ export function createWorld(canvas, look = resolveLook(null)) {
     sun.shadow.normalBias = Math.max(0.02, s * 0.0006);
   }
 
-  // 席で見回しているか。動いているあいだ（止まって LOOK_SETTLE ms たつまで）だけ、影と AO の手間を減らす
-  const LOOK_SETTLE = 160;
+  // カメラが動いているあいだ（止まって MOVE_SETTLE ms たつまで）だけ、影と AO の手間を減らす。lookAround … 席で見回しているか
+  const MOVE_SETTLE = 160;
   let lookAround = false, movedAt = -Infinity, frameTime = 0;
-  const lookMoving = () => lookAround && frameTime - movedAt < LOOK_SETTLE;
+  const camMoving = () => frameTime - movedAt < MOVE_SETTLE;
   setShadowFocus(new THREE.Vector3(), 1500);
 
   // ── 後処理（AO） ──
-  // 途中の絵は HalfFloat（明るい所を飛ばさずにトーンマップへ渡す）＋ MSAA
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Q.msaa });
+  // 途中の絵は HalfFloat（明るい所を飛ばさずにトーンマップへ渡す）＋ MSAA。
+  // 深さは AO 用に別の絵へ描くので、MSAA の深さを1画素ぶんにまとめる処理（resolve）は要らない
+  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: Q.msaa, resolveDepthBuffer: false });
   const composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(dpr);
   composer.addPass(new RenderPass(scene, camera));
   const ao = new GTAOPass(scene, camera, 1, 1);
-  // 見回しているあいだ用の、解像度を下げた AO。作業用の絵を別に持ち、切り替えるときに作り直さない（作り直すと一瞬止まる）。
+  // カメラが動いているあいだ用の、解像度を下げた AO。作業用の絵を別に持ち、切り替えるときに作り直さない（作り直すと一瞬止まる）。
   // 下げるのは AO の計算とぼかしだけ。深さと法線は ao の全解像度の絵を読む（深さまで粗くすると、斜めに見える面が暗くなる）
   const lookAo = Q.lookAoScale < 1 ? new GTAOPass(scene, camera, 1, 1) : ao;
   if (lookAo !== ao) {
     lookAo.setGBuffer(ao.depthTexture, ao.normalTexture);
     // 粗い画素の中心は、細かい画素の境目に当たる。そのまま深さを読むと位置が半画素ずれて、遠くの斜めの面が暗くなるので、
-    // 細かい画素の中心にそろえて読む
-    for (const m of [lookAo.gtaoMaterial, lookAo.pdMaterial]) {
+    // 細かい画素の中心にそろえて読む。ao は解像度が同じなので、そろえても結果は変わらない。
+    // 2つを同じシェーダーにしておくと組み立てが1回で済み、初めて切り替わるコマで画面が止まらない
+    for (const m of [ao, lookAo].flatMap((p) => [p.gtaoMaterial, p.pdMaterial])) {
       const [head, body] = m.fragmentShader.split("void main() {");
       m.fragmentShader = `${head}void main() {
         vec2 fullSize = vec2( textureSize( tDepth, 0 ) );
@@ -188,7 +203,7 @@ export function createWorld(canvas, look = resolveLook(null)) {
     const r = THREE.MathUtils.clamp(distance * 0.012, 0.35, 30);
     if (Math.abs(r - aoRadius) / Math.max(aoRadius, 0.01) < 0.08) return;
     aoRadius = r;
-    forceRedraw = true;
+    forceAo = true;
     for (const p of aoPasses) {
       p.updateGtaoMaterial({ radius: r, distanceExponent: 1.6, thickness: r * 1.2, scale: 1.0, samples: Q.aoSamples, screenSpaceRadius: false });
       p.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: Q.aoSamples });
@@ -216,7 +231,7 @@ export function createWorld(canvas, look = resolveLook(null)) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     applyShift();
-    forceRedraw = true;
+    forceAo = true;
     wake();
   }
 
@@ -348,7 +363,7 @@ export function createWorld(canvas, look = resolveLook(null)) {
     wake();
   }
 
-  let lastRefresh = 0;
+  let lastRefresh = 0, refreshShadow = true;
   renderer.setAnimationLoop((time) => {
     if (held) return;
     const t = time ?? now();
@@ -367,15 +382,20 @@ export function createWorld(canvas, look = resolveLook(null)) {
       wake(200);
     }
     for (const fn of frameFns) fn(dt);
-    // 2秒ごとに影とAOを描き直す（観覧車がゆっくり回るぶん・見落とした変化の取りこぼし防止）
-    if (t - lastRefresh > 2000) { forceRedraw = true; lastRefresh = t; }
+    // 影とAOを2秒ごとに描き直す（観覧車がゆっくり回るぶん・見落とした変化の取りこぼし防止）。
+    // 同じコマで両方やると一瞬引っかかるので、1秒ずらして交互に
+    if (t - lastRefresh > 1000) {
+      if (refreshShadow) forceShadow = true; else forceAo = true;
+      refreshShadow = !refreshShadow;
+      lastRefresh = t;
+    }
     const moved = viewChanged();
-    if (forceRedraw) renderer.shadowMap.needsUpdate = true;
+    if (forceShadow) renderer.shadowMap.needsUpdate = true;
     if (moved) movedAt = t;
-    const useAo = lookMoving() ? lookAo : ao;
-    aoReuse = !moved && !forceRedraw && useAo === aoNow;
+    const useAo = camMoving() ? lookAo : ao;
+    aoReuse = !moved && !forceAo && useAo === aoNow;
     aoNow = useAo;
-    forceRedraw = false;
+    forceShadow = forceAo = false;
     const shadow = renderer.shadowMap.needsUpdate;
     renderer.info.reset();
     const t0 = now();
@@ -393,9 +413,9 @@ export function createWorld(canvas, look = resolveLook(null)) {
     wake,                                        // しばらく60コマ/秒で描く（演出・操作中）
     prepare,                                     // 起動時：シェーダーを裏で組み立ててから描き始める（Promise）
     compile,                                     // 後から足す物のシェーダーを裏で組み立てる（Promise）
-    invalidate: () => { forceRedraw = true; },   // 形が変わった（屋根を外した等）：影とAOを描き直す
+    invalidate: () => { forceShadow = forceAo = true; },   // 形が変わった（屋根を外した等）：影とAOを描き直す
     setViewShift: (x, y = 0) => { shift.target = x; shift.targetY = y; },
-    setLookAround: (on) => { lookAround = on; },  // 席で見回しているあいだか（動いているあいだだけ影と AO の手間を減らす）
+    setLookAround: (on) => { lookAround = on; },  // 席で見回しているか（影を描き直す条件が変わる）
     setShadowFocus, setAoScale,
   };
 }

@@ -165,7 +165,11 @@ function seatRowsGeometry(section, profile = SEAT_PROFILE) {
 
 export function createStands({ stands }) {
   const group = new THREE.Group();
+  // 描くのはスタンドごとに1つにまとめた塊（エリアは330ほどあり、1つずつ描くと描く回数が増えて CPU が詰まる）。エリアの色は頂点の色で塗り分ける。
+  // meshes はエリアごとの形で、クリックの判定だけに使う（scene に入れない。頂点は塊と同じ配列を分けて使う）
+  const FLOOR = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   const meshes = [];
+  const painted = new Map();   // meshes の形 → 塊の中の頂点の範囲と、いまの色
   const seatRows = new Map(); // スタンドのID → 座席の列の塊の配列（エリアごとに色・形が違えば、色・形ごとに1つ）
   for (const stand of stands) {
     const byLook = new Map();   // "色/ベンチか" → エリアの列
@@ -187,18 +191,41 @@ export function createStands({ stands }) {
       seatRows.get(stand.id).push(mesh);
       group.add(mesh);
     }
-    for (const section of stand.sections) {
-      const floor = floorColor(stand.id, section.id);
-      const mat = new THREE.MeshStandardMaterial({ color: (floor ?? COLORS.normal).clone(), roughness: 0.9 });
-      const mesh = new THREE.Mesh(sectionGeometry(section, hasRearWall(stand.id, section.id), parapetHeight(stand.id, section.id),
-        hasSideWalls(stand.id, section.id)), mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+    const parts = stand.sections.map((section) => sectionGeometry(section, hasRearWall(stand.id, section.id),
+      parapetHeight(stand.id, section.id), hasSideWalls(stand.id, section.id)));
+    const whole = mergeGeometries(parts);
+    const pos = whole.attributes.position.array;
+    const color = new THREE.BufferAttribute(new Float32Array(pos.length), 3);
+    whole.setAttribute("color", color);
+    const body = new THREE.Mesh(whole, FLOOR);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+    let start = 0;
+    stand.sections.forEach((section, i) => {
+      const count = parts[i].attributes.position.count;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos.subarray(start * 3, (start + count) * 3), 3));
+      const mesh = new THREE.Mesh(geo, FLOOR);
       mesh.userData = { standId: stand.id, sectionId: section.id };
+      const floor = floorColor(stand.id, section.id);
       if (floor) mesh.userData.floor = floor;   // 床の色（ふだんの色。薄くするときはこれを暗くする）
       meshes.push(mesh);
-      group.add(mesh);
-    }
+      painted.set(mesh, { attr: color, start, count, color: new THREE.Color(-1, -1, -1) });
+      start += count;
+    });
+  }
+
+  // エリア1つぶんの頂点の色を塗る（前と同じ色なら何もしない）
+  const tmp = new THREE.Color();
+  function fill(mesh, c) {
+    const p = painted.get(mesh);
+    if (p.color.equals(c)) return;
+    p.color.copy(c);
+    const a = p.attr.array;
+    for (let i = p.start * 3, end = (p.start + p.count) * 3; i < end; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; }
+    p.attr.addUpdateRange(p.start * 3, p.count * 3);
+    p.attr.needsUpdate = true;
   }
 
   // 状態に合わせて色を変える。fn(mesh.userData) が normal / dim / hover / active を返す
@@ -207,8 +234,8 @@ export function createStands({ stands }) {
     for (const m of meshes) {
       const name = fn(m.userData);
       const floor = m.userData.floor;
-      if (floor && (name === "normal" || name === "dim" || !COLORS[name])) m.material.color.copy(floor).multiplyScalar(name === "dim" ? 0.9 : 1);
-      else m.material.color.copy(COLORS[name] ?? COLORS.normal);
+      if (floor && (name === "normal" || name === "dim" || !COLORS[name])) fill(m, tmp.copy(floor).multiplyScalar(name === "dim" ? 0.9 : 1));
+      else fill(m, COLORS[name] ?? COLORS.normal);
       // 座席の列は、スタンドの中で一番目立つ状態に合わせて少し色を寄せる
       const prev = state.get(m.userData.standId);
       const rank = { hover: 3, active: 2, normal: 1, dim: 0 };
@@ -227,9 +254,6 @@ export function createStands({ stands }) {
   function hideSeatRows(standId) {
     for (const [id, list] of seatRows) for (const mesh of list) mesh.visible = id !== standId;
   }
-  function setVisible(fn) {
-    for (const m of meshes) m.visible = fn(m.userData);
-  }
 
-  return { group, meshes, paint, setVisible, hideSeatRows };
+  return { group, meshes, paint, hideSeatRows };
 }

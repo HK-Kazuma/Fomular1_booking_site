@@ -154,26 +154,6 @@ body.landing-scrolled[data-step="hero"] .topbar { background: rgba(248,248,245,.
 body.landing-scrolled[data-step="hero"] .lp-nav a { color: var(--ink); text-shadow: none; }
 body[data-step="hero"]:not(.landing-scrolled) .brand { color: #fff; text-shadow: 0 1px 10px rgba(0,0,0,.4); }
 
-/* ── サーキット選択 ───────────────── */
-.circuit-select {
-  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 20px;
-  background: rgba(14,20,26,.55); backdrop-filter: blur(6px);
-}
-.circuit-select[hidden] { display: none; }
-.cs-card { position: relative; width: min(520px, 100%); background: var(--clay); border-radius: var(--r-large); padding: 28px; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
-.cs-card h2 { margin: 0; font-size: 24px; }
-.cs-sub { margin: 4px 0 20px; color: var(--ink-soft); }
-.cs-close { position: absolute; top: 12px; right: 14px; width: 36px; height: 36px; border: 0; background: none; font-size: 26px; cursor: pointer; color: var(--ink-soft); }
-.cs-item {
-  display: flex; align-items: center; gap: 16px; width: 100%; padding: 12px; text-align: left; cursor: pointer;
-  background: #fff; border: 1px solid var(--line); border-radius: var(--r-large); transition: border-color .15s, box-shadow .15s;
-}
-.cs-item:hover { border-color: var(--purple); box-shadow: 0 6px 20px rgba(122,47,214,.15); }
-.cs-thumb { width: 96px; height: 72px; flex: none; border-radius: 8px; background: #8a9a8a url("../assets/ortho/1_1.jpg") center/cover; }
-.cs-text { flex: 1; display: grid; }
-.cs-text b { font-size: 18px; }
-.cs-text small { color: var(--ink-soft); font-size: 12px; }
-.cs-go { font-size: 28px; color: var(--purple); }
 
 /* ── 右パネル ───────────────── */
 .panel {

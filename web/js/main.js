@@ -717,9 +717,6 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 // ── トップの案内 ──
-const circuitSelect = document.getElementById("circuit-select");
-circuitSelect.addEventListener("click", (e) => { if (e.target === circuitSelect) circuitSelect.hidden = true; });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") circuitSelect.hidden = true; });
 document.getElementById("landing").addEventListener("scroll", (e) => {
   document.body.classList.toggle("landing-scrolled", e.target.scrollTop > 40);
 }, { passive: true });
@@ -732,10 +729,8 @@ document.addEventListener("click", (e) => {
   if (playingShot) return;
   if (a === "home") { e.preventDefault(); goHero(); }
   else if (a === "opening") playOpening();
-  else if (a === "choose-circuit") circuitSelect.hidden = false;
-  else if (a === "close-circuit") circuitSelect.hidden = true;
   else if (a === "scroll-down") { e.preventDefault(); document.getElementById("lp-event").scrollIntoView({ behavior: "smooth" }); }
-  else if (a === "start") { circuitSelect.hidden = true; document.getElementById("landing").scrollTop = 0; goMap({ fromHero: true }); }
+  else if (a === "start") { document.getElementById("landing").scrollTop = 0; goMap({ fromHero: true }); }
   else if (a === "pick-stand") pickStand(el.dataset.stand);
   else if (a === "pick-ticket") pickTicket(el.dataset.ticket);
   else if (a === "pick-section") pickArea(el.dataset.section);
