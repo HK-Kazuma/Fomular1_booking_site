@@ -386,3 +386,83 @@ body.is-shot #labels { opacity: 0; pointer-events: none; transition: opacity .6s
 .review-grid figcaption { margin-top: 4px; opacity: .8; font-variant-numeric: tabular-nums; }
 .review-log { white-space: pre-wrap; font-size: 12px; margin: 12px 0 0; }
 .review-side { inset: 16px auto 16px 16px; width: 440px; background: rgba(20, 24, 28, .82); }
+
+/* ── ルートの近くの施設の札（js/ui/facilityPins.js）── */
+:root { --fac-toilet: #3b5bdb; --fac-vending: #0c8599; --fac-shop: #e67700; --fac-nursing: #c2255c; --fac-gate: #1e2a32; --fac-entrance: #6741d9; }
+#facility-pins { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+#facility-pins[hidden] { display: none; }
+.fac-pin {
+  --c: var(--fac-gate);
+  position: absolute; width: 28px; height: 28px; margin: 0; padding: 0; transform: translate(-50%, -100%);
+  display: grid; place-items: center; border-radius: 50%; background: #fff; border: 2.5px solid var(--c); color: var(--c);
+  box-shadow: 0 2px 6px rgba(20, 28, 34, .35); cursor: pointer; pointer-events: auto; font: inherit;
+}
+.fac-pin svg { width: 17px; height: 17px; fill: currentColor; }
+.fac-pin b { font-size: 12px; font-weight: 800; line-height: 1; }
+.fac-pin.is-unsure { border-style: dashed; }
+.fac-pin::after {   /* 札の下から地面の位置へ下ろす線（重なりをよけて上へずらしたときに長くなる） */
+  content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: calc(4px + var(--lift, 0px));
+  background: var(--c); transform: translateX(-50%); opacity: .8;
+}
+.fac-pin.fac-toilet { --c: var(--fac-toilet); }
+.fac-pin.fac-vending { --c: var(--fac-vending); }
+.fac-pin.fac-shop { --c: var(--fac-shop); }
+.fac-pin.fac-nursing { --c: var(--fac-nursing); }
+.fac-pin.fac-gate { --c: var(--fac-gate); background: var(--fac-gate); color: #fff; }
+.fac-pin.fac-entrance { --c: var(--fac-entrance); background: var(--fac-entrance); color: #fff; width: 32px; height: 32px; }
+.fac-pin .fac-name {   /* 名前はマウスを重ねたときと、札を開いたときだけ */
+  position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); white-space: nowrap;
+  font-size: 11px; font-weight: 700; color: var(--ink); background: #fff; border-radius: 6px; padding: 2px 6px;
+  box-shadow: 0 1px 4px rgba(20, 28, 34, .25); opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.fac-pin:hover .fac-name, .fac-pin:focus-visible .fac-name { opacity: 1; }
+.fac-pin.fac-gate .fac-name, .fac-pin.fac-entrance .fac-name { opacity: 1; }   /* ゲートと席の入口は名前を出したまま */
+.fac-pin.is-open { outline: 3px solid rgba(103, 65, 217, .35); outline-offset: 2px; }
+.fac-notice {
+  position: absolute; transform: translate(-50%, 0); max-width: 220px; margin: 0; padding: 6px 9px; text-align: left;
+  font: inherit; font-size: 11px; line-height: 1.45; color: var(--ink); background: #fff; cursor: pointer; pointer-events: auto;
+  border: 2px dashed var(--fac-nursing); border-radius: 8px; box-shadow: 0 2px 8px rgba(20, 28, 34, .3);
+}
+.fac-notice b { display: block; color: var(--fac-nursing); font-size: 11px; }
+.fac-pop {
+  position: fixed; z-index: 6; width: 280px; transform: translate(-50%, -100%); margin-top: -8px;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 10px;
+  box-shadow: 0 10px 28px rgba(20, 28, 34, .28); font-size: 12px; text-align: left;
+}
+.fac-pop[hidden] { display: none; }
+.fac-pop-close { position: absolute; top: 4px; right: 6px; border: 0; background: none; font-size: 16px; cursor: pointer; color: var(--ink-soft); }
+.fac-pop-type { font-size: 11px; font-weight: 700; color: var(--ink-soft); }
+.fac-pop-name { font-size: 14px; font-weight: 700; margin: 1px 18px 6px 0; }
+.fac-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 3px; }
+.fac-row > span:first-child { font-size: 11px; font-weight: 700; color: var(--ink-soft); width: 34px; }
+.fac-row small { font-size: 10px; color: var(--ink-soft); }
+.fac-note { margin: 6px 0 0; font-size: 12px; }
+.fac-src { margin: 4px 0 0; font-size: 11px; color: var(--ink-soft); }
+.fac-src a { color: inherit; }
+/* カードの中：歩く時間・長さ・上り下り、施設の切り替え */
+.route-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.route-stats div { border: 1px solid var(--line); border-radius: var(--r-small); padding: 6px 8px; background: #fff; }
+.route-stats b { display: block; font-family: var(--display); font-size: 16px; font-weight: 700; line-height: 1.2; }
+.route-stats span { font-size: 10px; color: var(--ink-soft); }
+.fac-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.fac-chip {
+  --c: var(--fac-gate);
+  font: inherit; font-size: 12px; font-weight: 700; padding: 4px 10px 4px 8px; border-radius: 999px; cursor: pointer;
+  border: 1.5px solid var(--line); background: #fff; color: var(--ink-soft);
+}
+.fac-chip::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--line); vertical-align: 1px; }
+.fac-chip[aria-pressed="true"] { border-color: var(--c); color: var(--ink); }
+.fac-chip[aria-pressed="true"]::before { background: var(--c); }
+.fac-chip-toilet { --c: var(--fac-toilet); }
+.fac-chip-vending { --c: var(--fac-vending); }
+.fac-chip-shop { --c: var(--fac-shop); }
+.fac-chip-nursing { --c: var(--fac-nursing); }
+.fac-chip-gate { --c: var(--fac-entrance); }
+.fac-legend .fac-key { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ink-soft); vertical-align: -2px; margin-right: 3px; }
+.fac-legend .fac-key.is-unsure { border-style: dashed; }
+body.is-shot #facility-pins { opacity: 0; pointer-events: none; }
+@media (max-width: 760px) {
+  .fac-pop { width: min(280px, calc(100vw - 20px)); }
+  .route-stats b { font-size: 14px; }
+}
+.fac-pop.is-below { transform: translate(-50%, 0); margin-top: 0; }

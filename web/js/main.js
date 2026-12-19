@@ -19,7 +19,8 @@ import { createShotPath, lensToFov } from "./camera/shot.js";
 import { REVIEWING, runReview } from "./ui/review.js";
 import { createLabels } from "./ui/labels.js";
 import { mapPanel, ticketPanel, guideCard, yen } from "./ui/panel.js";
-import { toGuide, guideSummary, defaultGate } from "./booking/guide.js";
+import { toGuide, guideSummary, defaultGate, facilityPins, nursingNotice, FACILITY_TYPES } from "./booking/guide.js";
+import { createFacilityPins } from "./ui/facilityPins.js";
 import { createRouteLine, routeFrame } from "./scene/routes.js";
 import { openModal, closeModal, cartHtml, doneHtml } from "./ui/modal.js";
 import { setSeatSpec, getSeatSpec, seatPosition, eyePosition, sectionSize, seatLabel } from "./booking/seatGeometry.js";
@@ -61,6 +62,8 @@ const rig = createRig(world, canvas);
 // 開発用：?pick のとき、ルートの点を地面に置ける（ui/pick.js）
 // 席までのルート線（席からの眺めの画面で「ルートを3Dで見る」を押したときだけ出す）
 const routeLine = createRouteLine(world, data.groundHeight);
+// ルートの近くの施設の札（トイレ・自販機・売店・授乳室・ゲート・席の入口）。ルート線と一緒に出す
+const facilityLayer = createFacilityPins(world, data.groundHeight);
 const picker = PICK ? createPicker({ world, terrain, groundHeight: data.groundHeight, routes: data.routes }) : null;
 // 部品の名前（描画の負荷の計測で、部品ごとに数えるため）。名前の無い物（車・席など）は「その他」
 terrain.name = "地形";
@@ -230,7 +233,8 @@ function routeSummary(standId) {
 // いまの席・ゲートの行き方（guide.js の toGuide）と、線に描くルート（ゲート → 席）
 function currentGuide() {
   const { st, stand } = current();
-  const guide = data.seatGuides && stand ? toGuide(data.seatGuides, data.routes, stand.id, st.gate ?? undefined) : null;
+  const guide = data.seatGuides && stand
+    ? toGuide(data.seatGuides, data.routes, stand.id, st.gate ?? undefined, { groundHeight: data.groundHeight }) : null;
   return { guide, route: guide?.route ?? null };
 }
 
@@ -249,8 +253,20 @@ function renderGuide() {
 // ルート線の出し入れ（状態 → 3D）。席からの眺めの画面で routeView のときだけ
 // 上空から見ているあいだは、右の行き方のカードと下の席のカードに線が隠れないように、画面の中心をずらす
 function syncRouteLine(st, prev) {
-  if (st.step === "seat" && st.routeView) routeLine.show(currentGuide().route);
-  else routeLine.hide();
+  const on = st.step === "seat" && st.routeView;
+  const wasOn = prev.step === "seat" && prev.routeView;
+  // 線と札は、出し始め・ゲートや席・表示する施設が変わったときだけ作り直す（ほかの状態の変化では触らない）
+  const changed = on !== wasOn || st.gate !== prev.gate || st.standId !== prev.standId || st.facilityOff !== prev.facilityOff;
+  if (on && changed) {
+    const { guide, route } = currentGuide();
+    routeLine.show(route);
+    const types = FACILITY_TYPES.filter((t) => !(st.facilityOff ?? []).includes(t));
+    const pins = guide ? facilityPins(data.facilities, data.seatGuides, route, guide.seatId, types) : [];
+    facilityLayer.show(pins, types.includes("nursing") && guide ? nursingNotice(data.facilities, guide.seatId) : null);
+  } else if (!on && wasOn) {
+    routeLine.hide();
+    facilityLayer.hide();
+  }
   if (st.step === "seat" && (st.routeView !== prev.routeView || st.step !== prev.step)) {
     if (!st.routeView) world.setViewShift(0, 0);
     else if (MOBILE()) world.setViewShift(0, 0);   // スマホは上下ともカードがあるので、ずらさない
@@ -692,6 +708,11 @@ document.addEventListener("click", (e) => {
     store.update({ gate: el.dataset.gate });
     if (store.getState().routeView && !flyToRoute()) store.update({ routeView: false });
   }
+  else if (a === "toggle-facility") {
+    const off = new Set(store.getState().facilityOff ?? []);
+    if (off.has(el.dataset.type)) off.delete(el.dataset.type); else off.add(el.dataset.type);
+    store.update({ facilityOff: [...off] });
+  }
   else if (a === "toggle-route") {
     if (store.getState().routeView) { store.update({ routeView: false }); flyToSeat(); }
     else if (flyToRoute()) store.update({ routeView: true });
@@ -760,4 +781,4 @@ world.prepare().then(() => {
 });
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, world, look, photo, models, stats, picker, routeLine, pickStand, pickArea, pickRow, pickSeat, goMap, playOpening, shotPath };
+window.gridview = { store, rig, data, world, look, photo, models, stats, picker, routeLine, facilityLayer, pickStand, pickArea, pickRow, pickSeat, goMap, playOpening, shotPath };
