@@ -77,7 +77,9 @@ const fwd = new THREE.Vector3();
 world.onFrame(() => {
   const cam = world.camera;
   let focus, dist, nearDist;
-  if (rig.mode === "orbit" || rig.mode === "drift" || rig.mode === "still" || (rig.mode === "flying" && !rig.toEye)) {
+  const atSeat = !(rig.mode === "orbit" || rig.mode === "drift" || rig.mode === "still" || (rig.mode === "flying" && !rig.toEye));
+  world.setLookAround(atSeat);
+  if (!atSeat) {
     // 飛行中は controls.target が行き先へ向かって動いている
     focus = rig.controls.target;
     dist = cam.position.distanceTo(focus);

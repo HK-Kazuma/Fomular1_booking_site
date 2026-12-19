@@ -12,9 +12,9 @@ const DEFAULTS = {
     ao: { intensity: 0.9 },
   },
   quality: {
-    draft: { pixelRatio: 0.5, msaa: 0, shadowMap: 2048, aoSamples: 8 },
-    normal: { pixelRatio: 1.75, msaa: 4, shadowMap: 4096, aoSamples: 16 },
-    final: { pixelRatio: 2.0, msaa: 8, shadowMap: 8192, aoSamples: 24 },
+    draft: { pixelRatio: 0.5, msaa: 0, shadowMap: 2048, aoSamples: 8, lookAoScale: 0.5 },
+    normal: { pixelRatio: 1.75, msaa: 4, shadowMap: 4096, aoSamples: 16, lookAoScale: 0.5 },
+    final: { pixelRatio: 2.0, msaa: 8, shadowMap: 8192, aoSamples: 24, lookAoScale: 1 },
   },
   shots: {},
   review: { eyeHeight: 1.6, personHeight: 1.8, sheetFrames: 12 },

@@ -64,7 +64,24 @@ export function createRig(world, canvas) {
   let mode = "drift";
   let flight = null;
   let toEye = false; // 席への移動中か
-  const look = { yaw: 0, pitch: 0, fov: 55, dragging: false, lx: 0, ly: 0 };
+  // yaw・pitch・fov … いまの向きと画角 / to … 操作で決まる行き先。毎コマ to へなめらかに近づける（LOOK_FOLLOW 秒でおよそ2/3）。
+  // マウスの知らせが届く間隔はまちまちなので、そのまま向きにすると動きがガタつく
+  const LOOK_FOLLOW = 0.05;
+  const look = { yaw: 0, pitch: 0, fov: 55, to: { yaw: 0, pitch: 0, fov: 55 }, dragging: false, lx: 0, ly: 0 };
+  function setLook(yaw, pitch, fov) {
+    Object.assign(look, { yaw, pitch, fov });
+    Object.assign(look.to, { yaw, pitch, fov });
+    applyLook();
+  }
+  function followLook(dt) {
+    const d = { yaw: look.to.yaw - look.yaw, pitch: look.to.pitch - look.pitch, fov: look.to.fov - look.fov };
+    if (!d.yaw && !d.pitch && !d.fov) return;
+    const near = Math.abs(d.yaw) < 1e-4 && Math.abs(d.pitch) < 1e-4 && Math.abs(d.fov) < 0.01;
+    const k = near ? 1 : 1 - Math.exp(-dt / LOOK_FOLLOW);
+    for (const key of ["yaw", "pitch", "fov"]) look[key] = near ? look.to[key] : look[key] + d[key] * k;
+    applyLook();
+    world.wake(200);
+  }
 
   // ── 球面座標（target からの距離・真上からの角度・方位）でカメラを置く ──
   function placeSpherical(target, radius, polar, azimuth) {
@@ -200,11 +217,8 @@ export function createRig(world, canvas) {
             },
             done() {
               camera.position.copy(eye);
-              look.yaw = Math.atan2(dir.x, dir.z);
-              look.pitch = Math.asin(dir.y);
-              look.fov = 55;
               mode = "look";
-              applyLook();
+              setLook(Math.atan2(dir.x, dir.z), Math.asin(dir.y), 55);
               resolve();
             },
           };
@@ -235,11 +249,8 @@ export function createRig(world, canvas) {
           if (end) {
             const dir = new THREE.Vector3().subVectors(end.lookAt, end.eye).normalize();
             camera.position.copy(end.eye);
-            look.yaw = Math.atan2(dir.x, dir.z);
-            look.pitch = Math.asin(dir.y);
-            look.fov = end.fov ?? 55;
             mode = "look";
-            applyLook();
+            setLook(Math.atan2(dir.x, dir.z), Math.asin(dir.y), end.fov ?? 55);
           } else mode = "still";
           resolve();
         },
@@ -291,17 +302,15 @@ export function createRig(world, canvas) {
   canvas.addEventListener("pointermove", (e) => {
     if (mode !== "look" || !look.dragging) return;
     const k = 0.0035 * (look.fov / 55);
-    look.yaw += (e.clientX - look.lx) * k;
-    look.pitch = THREE.MathUtils.clamp(look.pitch + (e.clientY - look.ly) * k, -1.2, 1.2);
+    look.to.yaw += (e.clientX - look.lx) * k;
+    look.to.pitch = THREE.MathUtils.clamp(look.to.pitch + (e.clientY - look.ly) * k, -1.2, 1.2);
     look.lx = e.clientX; look.ly = e.clientY;
-    applyLook();
   });
   canvas.addEventListener("pointerup", () => { look.dragging = false; });
   canvas.addEventListener("wheel", (e) => {
     if (mode !== "look") return;
     e.preventDefault();
-    look.fov = THREE.MathUtils.clamp(look.fov + e.deltaY * 0.03, 12, 75);
-    applyLook();
+    look.to.fov = THREE.MathUtils.clamp(look.to.fov + e.deltaY * 0.03, 12, 75);
   }, { passive: false });
 
   let last = performance.now();
@@ -322,6 +331,7 @@ export function createRig(world, canvas) {
       placeSpherical(driftState.target, driftState.radius, 0.0001, driftState.az);
     }
     if (mode === "orbit") controls.update();
+    if (mode === "look") followLook(real);
   });
 
   return {
