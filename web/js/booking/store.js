@@ -33,6 +33,7 @@ const state = {
   guideTab: "go",     // 行き方のカードのタブ（"go" 行く | "see" 観る）。帰りは作らない方針
   guideHidden: false, // 席までの行き方のカードを畳んでボタンだけにしているか
   routeView: false,   // ルート線を上空から見ているか（席からの眺めの画面の中で切り替える）
+  facilityOff: [],    // ルートを3Dで見ているときに隠す施設の種類（guide.js の FACILITY_TYPES。空なら全部出す）
   cart: [],      // { key, standId, sectionId, row, seat, day, ticketType, price }
 };
 

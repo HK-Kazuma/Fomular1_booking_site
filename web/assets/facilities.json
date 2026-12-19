@@ -1,0 +1,242 @@
+{
+  "_meta": {
+    "about": "席までのルートの上に出す施設（トイレ・自販機・売店・授乳室）。[x, z]、単位 m（x=東、z=南。routes.json と同じ）",
+    "format": "items[] は { id, type, name, point, seats, exists: { confidence, sources }, note? }。exists は「そこにあるか」の確認度（seats_V_B_C_final.json と同じ4段階）、sources はそのファイルの sources のキー（ここの sources で足す）",
+    "position": {
+      "confidence": "推定",
+      "how": "位置はすべて推定。公式の場内マップ（授乳室・おむつ交換台）と動画の目視（だいたいの場所）を、国土地理院の航空写真の上で見比べて手で置いた。建物の中の正確な位置ではない"
+    },
+    "nearestNursing": {
+      "B": "公式に記載なし。最寄りはGPスクエア周辺（ゲート距離表でB席まで約1km）",
+      "C": "公式に記載なし。最寄りはGPスクエア周辺（約1.2km）"
+    },
+    "checkedAt": "2026-12-19"
+  },
+  "types": {
+    "toilet": {
+      "label": "トイレ",
+      "short": "WC"
+    },
+    "vending": {
+      "label": "自販機",
+      "short": "自販"
+    },
+    "shop": {
+      "label": "売店",
+      "short": "売店"
+    },
+    "nursing": {
+      "label": "授乳室",
+      "short": "授乳"
+    },
+    "gate": {
+      "label": "ゲート・席の入口",
+      "short": "入口"
+    }
+  },
+  "sources": {
+    "walk": {
+      "label": "公式「鈴鹿サーキットを歩いてみた」GPスクエア〜D席（動画）",
+      "url": "https://www.suzukacircuit.jp/motorsports_s/walk/"
+    },
+    "map_ms_a": {
+      "label": "授乳室の場内マップ（公式）",
+      "url": "https://www.suzukacircuit.jp/info_s/mamapapa/images/map-ms-a.jpg"
+    },
+    "map_ms_b": {
+      "label": "おむつ交換台付きトイレの場内マップ（公式）",
+      "url": "https://www.suzukacircuit.jp/info_s/mamapapa/images/map-ms-b.jpg"
+    }
+  },
+  "items": [
+    {
+      "id": "nursing-1",
+      "type": "nursing",
+      "name": "授乳室（公式マップの①）",
+      "point": [632, -252],
+      "seats": ["V", "B", "C"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["mamapapa", "map_ms_a"]
+      },
+      "note": "公式の授乳室は Honda RACING Gallery B1F・GPレセプション・SUZUKA-ZE の3か所（調乳用のお湯・おむつ交換台あり）。マップの番号と施設名の対応は推定"
+    },
+    {
+      "id": "nursing-2",
+      "type": "nursing",
+      "name": "授乳室（公式マップの②）",
+      "point": [728, -212],
+      "seats": ["V", "B", "C"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["mamapapa", "map_ms_a"]
+      },
+      "note": "公式の授乳室は Honda RACING Gallery B1F・GPレセプション・SUZUKA-ZE の3か所。マップの番号と施設名の対応は推定"
+    },
+    {
+      "id": "nursing-3",
+      "type": "nursing",
+      "name": "授乳室（公式マップの③）",
+      "point": [662, -118],
+      "seats": ["V", "B", "C"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["mamapapa", "map_ms_a"]
+      },
+      "note": "公式の授乳室は Honda RACING Gallery B1F・GPレセプション・SUZUKA-ZE の3か所。マップの番号と施設名の対応は推定"
+    },
+    {
+      "id": "toilet-gs-final",
+      "type": "toilet",
+      "name": "グランドスタンドのトイレ（最終コーナー側）",
+      "point": [622, -206],
+      "seats": ["V"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["seat_v2", "mamapapa", "map_ms_b"]
+      },
+      "note": "おむつ交換台あり（公式）"
+    },
+    {
+      "id": "toilet-gs-center",
+      "type": "toilet",
+      "name": "グランドスタンドのトイレ（中央）",
+      "point": [700, -100],
+      "seats": ["V"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["seat_v1", "seat_v2", "mamapapa", "map_ms_b"]
+      },
+      "note": "V席の背面にトイレと売店（公式）。おむつ交換台あり（公式）"
+    },
+    {
+      "id": "toilet-gs-turn1",
+      "type": "toilet",
+      "name": "グランドスタンドのトイレ（1コーナー側）",
+      "point": [778, -2],
+      "seats": ["V"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["seat_v1", "mamapapa", "map_ms_b"]
+      },
+      "note": "おむつ交換台は だれでもトイレのみ（公式）"
+    },
+    {
+      "id": "shop-v",
+      "type": "shop",
+      "name": "V席背面の売店",
+      "point": [724, -72],
+      "seats": ["V"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["seat_v1", "seat_v2"]
+      }
+    },
+    {
+      "id": "vending-gpsq",
+      "type": "vending",
+      "name": "GPスクエアの自販機・売店",
+      "point": [760, -170],
+      "seats": ["V", "B", "C"],
+      "exists": {
+        "confidence": "動画で目視",
+        "sources": ["walk"]
+      },
+      "note": "公式の歩行動画の13秒あたり"
+    },
+    {
+      "id": "toilet-b",
+      "type": "toilet",
+      "name": "B席スタンド内1階のトイレ（多目的トイレあり）",
+      "point": [1024, 530],
+      "seats": ["B"],
+      "exists": {
+        "confidence": "動画で目視",
+        "sources": ["chappy_b"]
+      },
+      "note": "常設。2023年末の映像"
+    },
+    {
+      "id": "vending-b",
+      "type": "vending",
+      "name": "B席スタンド裏の自販機（2台）",
+      "point": [1054, 505],
+      "seats": ["B"],
+      "exists": {
+        "confidence": "動画で目視",
+        "sources": ["chappy_b"]
+      },
+      "note": "約0:53。2023年末の映像"
+    },
+    {
+      "id": "shop-b",
+      "type": "shop",
+      "name": "B席下の売店エリア",
+      "point": [1005, 553],
+      "seats": ["B"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["seat_b2", "chappy_b"]
+      }
+    },
+    {
+      "id": "toilet-bc",
+      "type": "toilet",
+      "name": "B席裏〜C席裏の間のトイレ",
+      "point": [912, 600],
+      "seats": ["B", "C"],
+      "exists": {
+        "confidence": "動画で目視",
+        "sources": ["chappy_c", "walk"]
+      },
+      "note": "Chappy 第3弾の約0:57・公式の歩行動画の43秒あたり。常設か仮設かは未確認"
+    },
+    {
+      "id": "vending-bc",
+      "type": "vending",
+      "name": "B席裏〜C席裏の間の自販機（2台）",
+      "point": [932, 602],
+      "seats": ["B", "C"],
+      "exists": {
+        "confidence": "動画で目視",
+        "sources": ["chappy_c", "walk"]
+      },
+      "note": "トイレの近く"
+    },
+    {
+      "id": "toilet-c",
+      "type": "toilet",
+      "name": "C席裏のトイレ（男女）",
+      "point": [852, 566],
+      "seats": ["C"],
+      "exists": {
+        "confidence": "確認済み(公式)",
+        "sources": ["seat_c"]
+      },
+      "note": "常設に加えて仮設も多い（個人記事）"
+    },
+    {
+      "id": "vending-c",
+      "type": "vending",
+      "name": "C席裏の自販機（2台）",
+      "point": [830, 552],
+      "seats": ["C"],
+      "exists": {
+        "confidence": "動画で目視",
+        "sources": ["chappy_c"]
+      }
+    },
+    {
+      "id": "shop-c",
+      "type": "shop",
+      "name": "C席付近の売店（Fast Food の店）",
+      "point": [812, 541],
+      "seats": ["C"],
+      "exists": {
+        "confidence": ["確認済み(公式)", "動画で目視"],
+        "sources": ["seat_c", "chappy_c"]
+      },
+      "note": "前に机とベンチ。動画ではシャッターが閉まっていた（約1:19）"
+    }
+  ]
+}

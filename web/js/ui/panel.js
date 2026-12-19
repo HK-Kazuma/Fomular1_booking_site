@@ -111,8 +111,33 @@ function ticketBody(stand, section, st) {
 
 // ── 席までの行き方（席からの眺めの画面の右のカード。行く／観る。帰りは作らない方針）──
 // guide … guide.js の toGuide の結果（null ならこのスタンドはまだ調べていない）
-// st … 状態（guideTab・routeView）／ canDraw … ルート線を引ける点が routes.json にあるか
+// st … 状態（guideTab・routeView・facilityOff）／ canDraw … ルート線を引ける点が routes.json にあるか
 const TABS = [["go", "行く"], ["see", "観る"]];
+// ルートを3Dで見ているときの、施設の表示の切り替え（guide.js の FACILITY_TYPES と同じ並び）
+const FACILITY_CHIPS = [["toilet", "トイレ"], ["vending", "自販機"], ["shop", "売店"], ["nursing", "授乳室"], ["gate", "ゲート・入口"]];
+
+// 線の長さ・歩く時間・上り下り（guide.js の routeStats）。公式の距離と並べて、線は推定であることを書く
+function statsHtml(guide) {
+  const s = guide.stats;
+  if (!s) return "";
+  const official = guide.gates.find((g) => g.id === guide.gateId)?.distance;
+  const len = s.length >= 1000 ? `${(Math.round(s.length / 100) / 10).toFixed(1)}km` : `${Math.round(s.length / 10) * 10}m`;
+  return `<div class="route-stats">
+      <div><b>約${s.minutes}分</b><span>歩いて（分速67m）</span></div>
+      <div><b>${len}</b><span>線の長さ</span></div>
+      <div><b>↑${Math.round(s.up)}m ↓${Math.round(s.down)}m</b><span>上り・下りの合計</span></div>
+    </div>
+    <p class="guide-note">線・時間・上り下りは推定（手で置いた中継点と国土地理院の標高から）。公式の徒歩距離は ${esc(official ?? "—")}。混雑や手荷物検査の待ちは含みません。</p>`;
+}
+
+// 施設の表示の切り替えと、札の見方
+function facilityHtml(st) {
+  const off = new Set(st.facilityOff ?? []);
+  return `<div class="fac-chips" role="group" aria-label="地図に出す施設">
+      ${FACILITY_CHIPS.map(([id, label]) => `<button type="button" class="fac-chip fac-chip-${id}" data-action="toggle-facility" data-type="${id}" aria-pressed="${!off.has(id)}">${label}</button>`).join("")}
+    </div>
+    <p class="guide-note fac-legend"><span class="fac-key"></span>公式で確認　<span class="fac-key is-unsure"></span>動画で見た・推定　位置はどれも推定。札を押すと出典が出ます。</p>`;
+}
 
 function guideRow(r) {
   const src = r.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.label)}</a>${
@@ -160,10 +185,12 @@ export function guideCard(guide, st, canDraw) {
     </div>
     <ul class="guide-rows">${guide.tabs[tab].map(guideRow).join("")}</ul>
     ${!showRoute ? "" : `<div class="guide-route">
+      ${canDraw ? statsHtml(guide) : ""}
       ${routeBtn}
       ${canDraw ? "" : `<p class="guide-note">ルートの線は準備中です。</p>`}
       ${missing}
       <div class="slope-legend"><span class="slope-up">上り</span><span class="slope-down">下り</span><span class="slope-flat">平坦</span><span class="slope-unknown">不明</span></div>
+      ${st.routeView ? facilityHtml(st) : ""}
     </div>`}
     <p class="guide-foot">確認日 ${esc(guide.checkedAt)}。車いす・ベビーカーで通れるかは断定していません。お出かけ前に公式ページで確かめてください。</p>`;
 }
