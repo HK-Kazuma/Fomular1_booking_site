@@ -26,6 +26,7 @@ import { openModal, closeModal, cartHtml, doneHtml } from "./ui/modal.js";
 import { setSeatSpec, getSeatSpec, seatPosition, eyePosition, sectionSize, seatLabel } from "./booking/seatGeometry.js";
 import { isSold, availableInSection } from "./booking/availability.js";
 import * as store from "./booking/store.js";
+import { createSmoothScroll, observeReveals, observeCounters, pauseOffscreen, magnetize, staggerIn, mountMood } from "./ui/motion.js";
 
 const canvas = document.getElementById("stage");
 const panel = document.getElementById("panel");
@@ -248,6 +249,9 @@ function renderPanel() {
     const body = panel.querySelector(".ticket-body");
     if (body) body.scrollTop = keep;
   }
+  // 場所の一覧に来たとき・スタンドを選んだときだけ、中身を上から順にふわっと出す（同じ画面の描き直しでは動かさない）
+  if (st.step === "map" || stand) staggerIn(panel, st.step === "map" ? "map" : `ticket:${stand.id}`);
+  else staggerIn(panel, null);
 }
 
 // ── 席までの行き方 ──
@@ -717,9 +721,33 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 // ── トップの案内 ──
-document.getElementById("landing").addEventListener("scroll", (e) => {
-  document.body.classList.toggle("landing-scrolled", e.target.scrollTop > 40);
-}, { passive: true });
+// 下へ送るほど：上のバーが夜の色に、トップの文字は上へ抜け、背景の3Dは真上から斜め上空へ傾く（rig.setDriftTilt）
+// 白い模型のページ（web/web/index.html）にはトップの案内が無いので、そのときは何もしない
+const landing = document.getElementById("landing");
+let smooth = { to(el) { el?.scrollIntoView({ behavior: "smooth" }); }, reset() {} };
+if (landing) {
+  const heroEl = landing.querySelector(".hero");
+  const tiltLook = () => (MOBILE() ? look.motion.mobile : look.motion.tilt);
+  let heroP = -1;
+  smooth = createSmoothScroll(landing, {
+    follow: look.motion.scrollFollow,
+    onScroll(y) {
+      document.body.classList.toggle("landing-scrolled", y > 40);
+      const p = Math.min(1, y / Math.max(1, heroEl.offsetHeight));
+      if (Math.abs(p - heroP) < 0.002) return;
+      heroP = p;
+      heroEl.style.setProperty("--hp", p.toFixed(3));
+      if (store.getState().step === "hero") rig.setDriftTilt(p, tiltLook());
+    },
+  });
+  const stat = document.getElementById("stat-stands");
+  if (stat) { stat.dataset.count = data.stands.length; stat.textContent = data.stands.length; }
+  observeReveals(landing);
+  observeCounters(landing);
+  pauseOffscreen(landing.querySelectorAll(".lp-marquee"), landing);
+  mountMood(landing.querySelector(".lp-mood"), look.mood);
+}
+magnetize(".magnetic");
 
 // ── ボタン（data-action） ──
 document.addEventListener("click", (e) => {
@@ -729,8 +757,8 @@ document.addEventListener("click", (e) => {
   if (playingShot) return;
   if (a === "home") { e.preventDefault(); goHero(); }
   else if (a === "opening") playOpening();
-  else if (a === "scroll-down") { e.preventDefault(); document.getElementById("lp-event").scrollIntoView({ behavior: "smooth" }); }
-  else if (a === "start") { document.getElementById("landing").scrollTop = 0; goMap({ fromHero: true }); }
+  else if (a === "scroll-down") { e.preventDefault(); smooth.to(document.getElementById("lp-event")); }
+  else if (a === "start") { smooth.reset(); goMap({ fromHero: true }); }
   else if (a === "pick-stand") pickStand(el.dataset.stand);
   else if (a === "pick-ticket") pickTicket(el.dataset.ticket);
   else if (a === "pick-section") pickArea(el.dataset.section);
@@ -809,7 +837,10 @@ paintScene();
 world.prepare().then(() => {
   const off = world.onRendered(() => {
     off();
-    requestAnimationFrame(() => document.getElementById("loading").classList.add("is-done"));
+    requestAnimationFrame(() => {
+      document.getElementById("loading").classList.add("is-done");
+      document.body.classList.add("is-ready");   // 幕が開くのに合わせて、トップの文字を順に出す（style.css の .intro）
+    });
     // ?shots・?sheet・?check：見え方の確認（ui/review.js）
     if (REVIEWING) {
       runReview({
