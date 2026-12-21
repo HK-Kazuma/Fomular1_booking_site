@@ -289,9 +289,20 @@ export function createRig(world, canvas) {
     driftState.az = 0.35;
     driftState.target = target;
     driftState.radius = radius;
-    placeSpherical(target, radius, 0.0001, driftState.az);
+    driftState.tilt = driftState.tiltTo;
+    placeDrift();
   }
-  const driftState = { az: 0, target: new THREE.Vector3(), radius: 2400 };
+  // tilt … トップを下へスクロールした分（0〜1）。真上 → 斜め上空へ傾け、少し寄る（ui/motion.js の setDriftTilt）
+  const driftState = { az: 0, target: new THREE.Vector3(), radius: 2400, tilt: 0, tiltTo: 0, maxPolar: 0.8, zoom: 0.32 };
+  function placeDrift() {
+    const k = driftState.tilt * driftState.tilt * (3 - 2 * driftState.tilt);   // スムーズステップ
+    placeSpherical(driftState.target, driftState.radius * (1 - driftState.zoom * k), 0.0001 + driftState.maxPolar * k, driftState.az);
+  }
+  function setDriftTilt(v, { maxPolar, zoom } = {}) {
+    driftState.tiltTo = THREE.MathUtils.clamp(v, 0, 1);
+    if (maxPolar != null) driftState.maxPolar = maxPolar;
+    if (zoom != null) driftState.zoom = zoom;
+  }
 
   // ── 席視点の操作 ──
   canvas.addEventListener("pointerdown", (e) => {
@@ -326,16 +337,22 @@ export function createRig(world, canvas) {
       if (flight.t >= 1) { const f = flight; flight = null; f.done(); }
       return;
     }
-    if (mode === "drift" && !reduceMotion) {
-      driftState.az += dt * 0.012;
-      placeSpherical(driftState.target, driftState.radius, 0.0001, driftState.az);
+    if (mode === "drift") {
+      // スクロールの傾きは、なめらかに追いかける（0.12秒でおよそ2/3）。動きを減らす設定ならすぐ合わせる
+      const d = driftState.tiltTo - driftState.tilt;
+      if (Math.abs(d) > 1e-4) {
+        driftState.tilt = reduceMotion ? driftState.tiltTo : driftState.tilt + d * (1 - Math.exp(-real / 0.12));
+        world.wake(200);
+      } else driftState.tilt = driftState.tiltTo;
+      if (!reduceMotion) driftState.az += dt * 0.012;
+      placeDrift();
     }
     if (mode === "orbit") controls.update();
     if (mode === "look") followLook(real);
   });
 
   return {
-    camera, controls, flyToOrbit, flyToEye, setDrift, playShot, setPose,
+    camera, controls, flyToOrbit, flyToEye, setDrift, setDriftTilt, playShot, setPose,
     get lookFov() { return look.fov; },
     get mode() { return mode; },
     get toEye() { return toEye; },

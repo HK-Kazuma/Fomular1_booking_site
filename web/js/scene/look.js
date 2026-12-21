@@ -17,6 +17,8 @@ const DEFAULTS = {
     final: { pixelRatio: 2.0, msaa: 8, shadowMap: 8192, aoSamples: 24, lookAoScale: 1 },
   },
   shots: {},
+  motion: { scrollFollow: 0.11, tilt: { maxPolar: 0.82, zoom: 0.34 }, mobile: { maxPolar: 0.6, zoom: 0.2 } },
+  mood: null,
   review: { eyeHeight: 1.6, personHeight: 1.8, sheetFrames: 12 },
 };
 
