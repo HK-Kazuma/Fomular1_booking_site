@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { START_LINE } from "./layout.js";
 import { modelAreas } from "./areas.js";
 import { pointGrid, lineDistance } from "./spatial.js";
+import { addDetail } from "./detail.js";
 
 // 点列の各点で「左向きの水平ベクトル」を求める
 function sideVectors(pts, closed) {
@@ -101,7 +102,19 @@ export function createTrack(all) {
   const { points, widths, bridge } = data.track;
   const sides = sideVectors(points, true);
 
-  const road = new THREE.Mesh(ribbon(points, sides, true, (i) => widths[i] / 2, (i) => -widths[i] / 2, 0.1), ASPHALT);
+  // 路面：舗装の細かなむらと、走行ライン（pipeline/racing.py の計算値）に沿ってゴムが乗った黒っぽい帯（detail.js）
+  const roadGeo = ribbon(points, sides, true, (i) => widths[i] / 2, (i) => -widths[i] / 2, 0.1);
+  const line = data.track.racingLine;
+  const rubber = line?.length === points.length;
+  if (rubber) {
+    // 帯の頂点は、点ごとに左・右の順（ribbon）
+    const at = new Float32Array(points.length * 4);
+    points.forEach((_, i) => at.set([widths[i] / 2, line[i], -widths[i] / 2, line[i]], i * 4));
+    roadGeo.setAttribute("rubber", new THREE.BufferAttribute(at, 2));
+  }
+  const road = new THREE.Mesh(roadGeo, addDetail(ASPHALT.clone(), "asphalt", { rubber }));
+  addDetail(ASPHALT, "asphalt");
+  addDetail(CONCRETE, "concrete");
   road.receiveShadow = true;
   group.add(road);
 

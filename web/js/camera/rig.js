@@ -1,6 +1,6 @@
 // カメラの動き
 //   orbit … 地図・スタンドを見る（ドラッグで回転、右ドラッグ/2本指で移動、ホイールでズーム）
-//   look  … 席に座った視点（ドラッグで見回す、ホイールでズーム）
+//   look  … 席に座った視点（ドラッグで見回す、ホイール・2本指でズーム）
 //   drift … トップ画面。真上からゆっくり回る
 //   shot  … look.json のカメラワーク（キーフレーム）を再生する（camera/shot.js）
 //   still … 確認用。決めた位置から動かない（?shots・?sheet）
@@ -305,19 +305,37 @@ export function createRig(world, canvas) {
   }
 
   // ── 席視点の操作 ──
+  const fingers = new Map();   // 触っている指（pointerId → 位置）。2本のあいだは、間隔でズームする
+  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  let pinch = null;            // { d：つまみ始めの間隔, fov：そのときの画角 }
   canvas.addEventListener("pointerdown", (e) => {
     if (mode !== "look") return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) pinch = { d: Math.max(20, spread()), fov: look.to.fov };
     look.dragging = true; look.lx = e.clientX; look.ly = e.clientY;
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (mode !== "look" || !look.dragging) return;
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) {
+      if (fingers.size === 2) look.to.fov = THREE.MathUtils.clamp(pinch.fov * (pinch.d / Math.max(20, spread())), 12, 75);
+      return;
+    }
     const k = 0.0035 * (look.fov / 55);
     look.to.yaw += (e.clientX - look.lx) * k;
     look.to.pitch = THREE.MathUtils.clamp(look.to.pitch + (e.clientY - look.ly) * k, -1.2, 1.2);
     look.lx = e.clientX; look.ly = e.clientY;
   });
-  canvas.addEventListener("pointerup", () => { look.dragging = false; });
+  const lift = (e) => {
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = null;
+    look.dragging = fingers.size > 0;
+    const [rest] = fingers.values();        // 残った指から見回しを続ける（位置が飛ばないように合わせ直す）
+    if (rest) { look.lx = rest.x; look.ly = rest.y; }
+  };
+  canvas.addEventListener("pointerup", lift);
+  canvas.addEventListener("pointercancel", lift);   // 通知・画面端の操作などで指の追跡が切れたとき
   canvas.addEventListener("wheel", (e) => {
     if (mode !== "look") return;
     e.preventDefault();

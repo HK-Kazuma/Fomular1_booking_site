@@ -19,10 +19,24 @@
     "ao": { "intensity": 0.9 }
   },
 
+  "detail": {
+    "_about": "芝・路面・砂・木の細かなむらと、走行ラインのゴムの跡（js/scene/detail.js）。0 で単色。?detail=0 で見比べられる",
+    "strength": 1.0
+  },
+
+  "seatView": {
+    "_about": "席からの眺めだけの見え方。fog は遠くのかすみ（近い所から遠い所まで、m。遠くの丘や建物が空の色に溶けて距離が分かる）。shadowReach は影を出す範囲の中心までの距離（m）",
+    "fog": { "color": "#ccd8e0", "near": 140, "far": 4200 },
+    "_skyIntensity": "空の明るさ（上空から見るときは light.env.backgroundIntensity）",
+    "skyIntensity": 1.3,
+    "shadowReach": 120
+  },
+
   "quality": {
-    "_about": "?quality=draft|normal|final。draft は半分の大きさで速く（確認用）、final は発表・録画用。指定しなければ normal。lookAoScale は、カメラが動いているあいだだけの AO（陰）の解像度の倍率（止まると 1 に戻る）",
+    "_about": "?quality=draft|normal|final。draft は半分の大きさで速く（確認用）、final は発表・録画用。指定しなければ、パソコンは normal、スマホ・タブレットは mobile（どちらも、動かしているあいだのコマが遅れる端末では解像度を自動で下げる）。lookAoScale は、カメラが動いているあいだだけの AO（陰）の解像度の倍率（止まると 1 に戻る）",
     "draft":  { "pixelRatio": 0.5,  "msaa": 0, "shadowMap": 2048, "aoSamples": 8,  "lookAoScale": 0.5 },
     "normal": { "pixelRatio": 1.75, "msaa": 4, "shadowMap": 4096, "aoSamples": 16, "lookAoScale": 0.5 },
+    "mobile": { "pixelRatio": 1.5,  "msaa": 2, "shadowMap": 2048, "aoSamples": 8,  "lookAoScale": 0.5 },
     "final":  { "pixelRatio": 2.0,  "msaa": 8, "shadowMap": 8192, "aoSamples": 24, "lookAoScale": 1 }
   },
 

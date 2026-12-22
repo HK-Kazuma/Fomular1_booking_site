@@ -14,8 +14,11 @@ const DEFAULTS = {
   quality: {
     draft: { pixelRatio: 0.5, msaa: 0, shadowMap: 2048, aoSamples: 8, lookAoScale: 0.5 },
     normal: { pixelRatio: 1.75, msaa: 4, shadowMap: 4096, aoSamples: 16, lookAoScale: 0.5 },
+    mobile: { pixelRatio: 1.5, msaa: 2, shadowMap: 2048, aoSamples: 8, lookAoScale: 0.5 },
     final: { pixelRatio: 2.0, msaa: 8, shadowMap: 8192, aoSamples: 24, lookAoScale: 1 },
   },
+  detail: { strength: 1 },
+  seatView: { fog: null, shadowReach: 70, skyIntensity: null },
   shots: {},
   motion: { scrollFollow: 0.11, tilt: { maxPolar: 0.82, zoom: 0.34 }, mobile: { maxPolar: 0.6, zoom: 0.2 } },
   mood: null,
@@ -52,9 +55,11 @@ export async function loadLook(url = "assets/look.json") {
 export function resolveLook(json) {
   const look = merge(DEFAULTS, json ?? {});
   const params = new URLSearchParams(globalThis.location?.search ?? "");
-  // ?quality=draft|normal|final
+  // ?quality=draft|normal|mobile|final。指定が無ければ、指で触る小さめの画面は mobile
   const q = params.get("quality");
-  look.qualityName = look.quality[q] ? q : "normal";
+  const touch = globalThis.matchMedia?.("(pointer: coarse)").matches && Math.min(screen.width, screen.height) <= 900;
+  look.qualityName = look.quality[q] ? q : touch ? "mobile" : "normal";
+  look.autoQuality = !look.quality[q];   // 指定が無いときだけ、端末の速さに合わせて解像度を下げてよい（world.js）
   look.q = look.quality[look.qualityName];
   // ?tone=aces などで、トーンマップだけ切り替えて見比べられる
   const tone = params.get("tone") ?? look.render.toneMapping;

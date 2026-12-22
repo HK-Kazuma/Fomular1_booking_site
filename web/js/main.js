@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { loadAssets } from "./data.js";
 import { createWorld } from "./scene/world.js";
 import { loadLook } from "./scene/look.js";
+import { setDetail } from "./scene/detail.js";
 import { createTerrain } from "./scene/terrain.js";
 import { createTrack } from "./scene/track.js";
 import { createStands } from "./scene/stands.js";
@@ -26,6 +27,7 @@ import { openModal, closeModal, cartHtml, doneHtml } from "./ui/modal.js";
 import { setSeatSpec, getSeatSpec, seatPosition, eyePosition, sectionSize, seatLabel } from "./booking/seatGeometry.js";
 import { isSold, availableInSection } from "./booking/availability.js";
 import * as store from "./booking/store.js";
+import { drawCourse } from "./ui/course.js";
 import { createSmoothScroll, observeReveals, observeCounters, pauseOffscreen, magnetize, staggerIn, mountMood } from "./ui/motion.js";
 
 const canvas = document.getElementById("stage");
@@ -37,6 +39,7 @@ document.body.appendChild(tooltip);
 
 const [data, look] = await Promise.all([loadAssets(), loadLook()]);
 setSeatSpec(data.scene.seatSpec);
+setDetail(look);
 
 // ── 3Dシーンを組み立てる ──
 const world = createWorld(canvas, look);
@@ -61,7 +64,7 @@ world.scene.add(terrain);
   }
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: edge, roughness: 1, metalness: 0, fog: false }),
+    new THREE.MeshStandardMaterial({ color: edge, roughness: 1, metalness: 0 }),
   );
   const t = data.scene.terrain;
   ground.position.set(t.x0 + ((t.nx - 1) * t.spacing) / 2, low - 1, t.z0 + ((t.nz - 1) * t.spacing) / 2);
@@ -109,7 +112,7 @@ const stats = createStats(world);
 const fwd = new THREE.Vector3();
 world.onFrame(() => {
   const cam = world.camera;
-  let focus, dist, nearDist;
+  let focus, dist, nearDist, reach;
   const atSeat = !(rig.mode === "orbit" || rig.mode === "drift" || rig.mode === "still" || (rig.mode === "flying" && !rig.toEye));
   world.setLookAround(atSeat);
   if (!atSeat) {
@@ -117,13 +120,17 @@ world.onFrame(() => {
     focus = rig.controls.target;
     dist = cam.position.distanceTo(focus);
     nearDist = dist;
+    reach = dist;
   } else {
     nearDist = 4;
     cam.getWorldDirection(fwd);
     dist = 70;
-    focus = cam.position.clone().addScaledVector(fwd, dist);
+    // 影は席の前のコースの向こう側まで（近くだけだと、遠くのスタンドや木に影が無く、のっぺりして見える）
+    reach = look.seatView.shadowReach;
+    focus = cam.position.clone().addScaledVector(fwd, reach);
   }
-  world.setShadowFocus(focus, dist * 0.9);
+  world.setHaze(atSeat ? 1 : 0);
+  world.setShadowFocus(focus, reach * 0.9);
   world.setAoScale(dist);
   // 手前の描画範囲（near）を距離に合わせる。遠くから見るときに路面と地面がちらつかないように
   const near = THREE.MathUtils.clamp(nearDist * 0.04, 0.15, 80);
@@ -146,6 +153,27 @@ const labels = createLabels(world, data.stands, data.groundHeight, {
   onPickSection: (id) => pickArea(id),
   onHoverSection: (id) => setSectionHover(id),
 });
+
+// スマホの地図：上のバーと下のシートのあいだに、スタンドの札が全部入る向き・中心・高さ（真上から見る）
+function mobileMapFrame() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const halfW = w / 2 - 34, halfH = h * 0.16;   // 画面の中心は 22% 上へずらしてある（renderSteps）
+  const perPx = (2 * Math.tan(THREE.MathUtils.degToRad(35 / 2))) / h;   // 高さ1mあたり、1pxが何mか
+  let best = null;
+  for (let deg = -80; deg <= 80; deg += 5) {
+    const a = THREE.MathUtils.degToRad(deg), c = Math.cos(a), s = Math.sin(a);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const { center: [x, z] } of data.stands) {
+      const u = x * c - z * s, v = x * s + z * c;   // 画面の右・下の向き
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    const radius = Math.max((u1 - u0) / 2 / halfW, (v1 - v0) / 2 / halfH) / perPx;
+    if (best && radius >= best.radius) continue;
+    const u = (u0 + u1) / 2, v = (v0 + v1) / 2;
+    best = { radius, azimuth: a, target: new THREE.Vector3(u * c + v * s, CENTER.y, -u * s + v * c) };
+  }
+  return best;
+}
 
 // ── エリア・列・席の位置からカメラの置き場所を決める ──
 function trackSideAzimuth(section) {
@@ -302,7 +330,7 @@ function syncRouteLine(st, prev) {
   }
   if (st.step === "seat" && (st.routeView !== prev.routeView || st.step !== prev.step)) {
     if (!st.routeView) world.setViewShift(0, 0);
-    else if (MOBILE()) world.setViewShift(0, 0);   // スマホは上下ともカードがあるので、ずらさない
+    else if (MOBILE()) world.setViewShift(0, -window.innerHeight * 0.2);   // スマホは上半分が行き方のカードなので、下へずらす
     else world.setViewShift(190, 110);
   }
 }
@@ -318,7 +346,7 @@ function flyToPin(pos) {
 function flyToRoute() {
   const f = routeFrame(currentGuide().route, data.groundHeight);
   if (!f) return false;
-  rig.flyToOrbit({ target: f.target, radius: f.radius, polar: 0.45, drone: true, limits: { maxPolar: 1.1, minDistance: 60, maxDistance: 3500 } });
+  rig.flyToOrbit({ target: f.target, radius: f.radius * (MOBILE() ? 1.9 : 1), polar: 0.45, drone: true, limits: { maxPolar: 1.1, minDistance: 60, maxDistance: 3500 } });
   return true;
 }
 
@@ -411,7 +439,7 @@ async function playOpening(name = "opening") {
   paintScene();
   await rig.playShot(path, { duration: path.duration, end: { ...path.end, fov: 55 } });
   const gate = data.seatGuides ? defaultGate(data.seatGuides, stand.id) : null;
-  store.update({ step: "seat", ticketType: ticket, standId: stand.id, sectionId: section.id, row, seat, gate, guideTab: "go", routeView: false });
+  store.update({ step: "seat", ticketType: ticket, standId: stand.id, sectionId: section.id, row, seat, gate, guideTab: "go", routeView: false, guideHidden: MOBILE() || store.getState().guideHidden });
   document.body.classList.remove("is-shot");
   playingShot = false;
 }
@@ -441,12 +469,10 @@ function goMap({ fromHero = false } = {}) {
   labels.showSections(null);
   // 地図もトップと同じ真上からの視点。トップからはカメラを動かさず（右パネルが出る分だけ中心がすっとずれる）、
   // スタンドから戻るときはドローンで真上の高さへ戻る
-  const sph = rig.spherical;
+  const frame = MOBILE() ? mobileMapFrame() : { target: CENTER, radius: TOP_RADIUS, azimuth: rig.spherical.azimuth };
   rig.flyToOrbit({
-    target: CENTER,
-    radius: TOP_RADIUS * (MOBILE() ? 1.3 : 1),
+    ...frame,
     polar: 0.0001,
-    azimuth: sph.azimuth,
     duration: fromHero ? 0.6 : undefined,
     drone: !fromHero,
     limits: { maxPolar: 0.8, minDistance: 350, maxDistance: 7000 },
@@ -589,7 +615,8 @@ function pickSeat(seat) {
   tooltip.hidden = true;
   viewed = null;
   const gate = data.seatGuides ? defaultGate(data.seatGuides, st.standId) : null;
-  store.update({ step: "seat", seat, gate, guideTab: "go", routeView: false });
+  // スマホでは行き方のカードを畳んで始める（開いたままだと、席からの眺めの上半分が隠れる）
+  store.update({ step: "seat", seat, gate, guideTab: "go", routeView: false, guideHidden: MOBILE() || st.guideHidden });
   flyTicket(fromRect);
   flyToSeat();
 }
@@ -632,6 +659,7 @@ function setStandHover(id) {
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 let down = null;
+let touches = 0;   // 触っている指の数
 
 function hit(e, objects) {
   ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
@@ -657,7 +685,11 @@ function showTip(e, text) {
   tooltip.style.top = `${e.clientY}px`;
 }
 
-canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointerdown", (e) => {
+  touches++;
+  down = touches === 1 ? { x: e.clientX, y: e.clientY } : null;   // 2本指（ズーム・移動）は、席やスタンドを選んだことにしない
+});
+for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, () => { touches = Math.max(0, touches - 1); }, true);
 canvas.addEventListener("pointerleave", () => { tooltip.hidden = true; });
 
 canvas.addEventListener("pointermove", (e) => {
@@ -696,7 +728,7 @@ canvas.addEventListener("pointermove", (e) => {
 });
 
 canvas.addEventListener("pointerup", (e) => {
-  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || rig.mode === "flying") return;
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > (e.pointerType === "touch" ? 12 : 6) || rig.mode === "flying") return;
   const { st, section } = current();
   if (st.step === "map") {
     const h = hit(e, stands.meshes);
@@ -729,10 +761,16 @@ if (landing) {
   const heroEl = landing.querySelector(".hero");
   const tiltLook = () => (MOBILE() ? look.motion.mobile : look.motion.tilt);
   let heroP = -1;
+  drawCourse(document.getElementById("lp-course-map"), data);
+  // 下の案内（透けない板）が画面いっぱいになったら、後ろの3Dは描かない
+  const bodyEl = landing.querySelector(".lp-body");
+  const cover = (y) => world.setCovered(store.getState().step === "hero" && y >= bodyEl.offsetTop);
+  store.subscribe(() => cover(landing.scrollTop));
   smooth = createSmoothScroll(landing, {
     follow: look.motion.scrollFollow,
     onScroll(y) {
       document.body.classList.toggle("landing-scrolled", y > 40);
+      cover(y);
       const p = Math.min(1, y / Math.max(1, heroEl.offsetHeight));
       if (Math.abs(p - heroP) < 0.002) return;
       heroP = p;
@@ -757,9 +795,9 @@ document.addEventListener("click", (e) => {
   if (playingShot) return;
   if (a === "home") { e.preventDefault(); goHero(); }
   else if (a === "opening") playOpening();
-  else if (a === "scroll-down") { e.preventDefault(); smooth.to(document.getElementById("lp-event")); }
+  else if (a === "scroll-down") { e.preventDefault(); smooth.to(document.querySelector(el.getAttribute("href"))); }
   else if (a === "start") { smooth.reset(); goMap({ fromHero: true }); }
-  else if (a === "pick-stand") pickStand(el.dataset.stand);
+  else if (a === "pick-stand") { if (store.getState().step === "hero") smooth.reset(); pickStand(el.dataset.stand); }
   else if (a === "pick-ticket") pickTicket(el.dataset.ticket);
   else if (a === "pick-section") pickArea(el.dataset.section);
   else if (a === "pick-row") pickRow(Number(el.dataset.row));

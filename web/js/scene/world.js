@@ -73,6 +73,43 @@ export function createWorld(canvas, look = resolveLook(null)) {
   scene.background = color(R.background);
   scene.fog = new THREE.Fog(color(R.fog.color), R.fog.near, R.fog.far);
 
+  // 席に座ったときだけ、遠くを空の色にかすませる（look.json の seatView.fog）。切り替わりが見えないよう、少しずつ変える
+  const farFog = { color: scene.fog.color.clone(), near: scene.fog.near, far: scene.fog.far };
+  const seatFog = look.seatView.fog && { ...look.seatView.fog, color: color(look.seatView.fog.color) };
+  const haze = { now: 0, to: 0 };
+  // 地平線のあたりの空に、かすみと同じ色の帯を重ねる（空の画像の地平線は灰色の雲で、かすんだ地面とのあいだに線が見えるため）
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(1, 1, 1, 48, 1, true).translate(0, 0.5, 0),
+    new THREE.ShaderMaterial({
+      uniforms: { tint: { value: seatFog ? seatFog.color : farFog.color }, amount: { value: 0 } },
+      vertexShader: "varying float h; void main() { h = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }",
+      fragmentShader: "uniform vec3 tint; uniform float amount; varying float h; void main() { float a = 1.0 - h; gl_FragColor = vec4( tint, amount * a * a * a ); }",
+      transparent: true, depthWrite: false, side: THREE.BackSide,
+    }),
+  );
+  band.scale.set(15000, 7500, 15000);
+  band.frustumCulled = false;
+  band.renderOrder = -1;     // 透ける物（金網など）より先に描く
+  band.visible = false;
+  band.userData.noAO = true;
+  band.name = "地平線のかすみ";
+  scene.add(band);
+  const sky = { far: L.env.backgroundIntensity, seat: look.seatView.skyIntensity ?? L.env.backgroundIntensity };
+  function updateHaze(dt) {
+    if (haze.now > 0) band.position.set(camera.position.x, camera.position.y - 60, camera.position.z);
+    if (!seatFog || haze.now === haze.to) return;
+    const d = haze.to - haze.now;
+    haze.now = Math.abs(d) < 0.004 ? haze.to : haze.now + d * (1 - Math.exp(-dt / 0.35));
+    band.visible = haze.now > 0;
+    band.material.uniforms.amount.value = haze.now;
+    if (scene.environment) scene.backgroundIntensity = THREE.MathUtils.lerp(sky.far, sky.seat, haze.now);
+    scene.fog.color.lerpColors(farFog.color, seatFog.color, haze.now);
+    // 距離は対数でつなぐ（5000m → 180m を、見た目に一定の速さで）
+    scene.fog.near = Math.exp(THREE.MathUtils.lerp(Math.log(farFog.near), Math.log(seatFog.near), haze.now));
+    scene.fog.far = Math.exp(THREE.MathUtils.lerp(Math.log(farFog.far), Math.log(seatFog.far), haze.now));
+    wake(100);
+  }
+
   const camera = new THREE.PerspectiveCamera(35, 1, 0.3, 20000);
   let forceShadow = true, forceAo = true;   // 次のコマで影・AOを必ず描き直す
 
@@ -363,15 +400,43 @@ export function createWorld(canvas, look = resolveLook(null)) {
     wake();
   }
 
+  // ── 端末の速さに合わせる ──
+  // 動かしているあいだのコマの間隔を測り、遅れていたら解像度を一段下げる（元には戻さない。行き来すると見た目がちらつくため）。
+  // 描き先の作り直しで一瞬止まるので、下げるのは操作が終わってから
+  const SLOW_MS = 26, SAMPLES = 45, STEPS = [1, 0.8, 0.65];
+  const pace = { last: 0, sum: 0, n: 0, step: 0, lower: false };
+  function watchPace(t) {
+    if (!look.autoQuality) return;
+    const hot = t < hotUntil, gap = t - pace.last;
+    pace.last = hot ? t : 0;
+    if (!hot) {
+      if (pace.lower && pace.step < STEPS.length - 1) {
+        const ratio = dpr * STEPS[++pace.step];
+        renderer.setPixelRatio(ratio);
+        composer.setPixelRatio(ratio);
+        forceAo = true;
+      }
+      pace.lower = false; pace.sum = pace.n = 0;
+      return;
+    }
+    if (gap > 250) return;   // 動かし始め・タブの切り替え・読み込みの引っかかりは数えない
+    pace.sum += gap;
+    if (++pace.n < SAMPLES) return;
+    pace.lower = pace.sum / pace.n > SLOW_MS;
+    pace.sum = pace.n = 0;
+  }
+
+  let covered = false;   // 画面が案内の板で全部隠れているか（隠れているあいだは描かない）
   let lastRefresh = 0, refreshShadow = true;
   renderer.setAnimationLoop((time) => {
-    if (held) return;
+    if (held || covered) return;
     const t = time ?? now();
     if (t < nextFrame - 2) return;                        // まだ描く時刻でない（2ms の余裕）
     const interval = frameInterval(t);
     nextFrame = Math.max(nextFrame + interval, t);
     const dt = Math.min(clock.getDelta(), 0.1);
     frameTime = t;
+    watchPace(t);
     if (Math.abs(shift.target - shift.now) > 0.5 || Math.abs(shift.targetY - shift.nowY) > 0.5) {
       const k = Math.min(1, dt * 4);
       shift.now += (shift.target - shift.now) * k;
@@ -382,6 +447,7 @@ export function createWorld(canvas, look = resolveLook(null)) {
       wake(200);
     }
     for (const fn of frameFns) fn(dt);
+    updateHaze(dt);
     // 影とAOを2秒ごとに描き直す（観覧車がゆっくり回るぶん・見落とした変化の取りこぼし防止）。
     // 同じコマで両方やると一瞬引っかかるので、1秒ずらして交互に
     if (t - lastRefresh > 1000) {
@@ -416,6 +482,10 @@ export function createWorld(canvas, look = resolveLook(null)) {
     invalidate: () => { forceShadow = forceAo = true; },   // 形が変わった（屋根を外した等）：影とAOを描き直す
     setViewShift: (x, y = 0) => { shift.target = x; shift.targetY = y; },
     setLookAround: (on) => { lookAround = on; },  // 席で見回しているか（影を描き直す条件が変わる）
+    // 3Dが案内の板で全部隠れたら描くのを止める（トップを下へ送って読んでいるあいだの電池と熱）
+    setCovered: (on) => { if (covered === on) return; covered = on; if (!on) wake(); },
+    get pixelRatio() { return renderer.getPixelRatio(); },
+    setHaze: (v) => { haze.to = v; },             // 遠くのかすみ（0＝上空から、1＝席から）
     setShadowFocus, setAoScale,
   };
 }

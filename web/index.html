@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>GRIDVIEW — 鈴鹿サーキットの席を、座って選ぶ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,7 +24,7 @@
 
   <header class="topbar">
     <a class="brand" href="#" data-action="home">GRIDVIEW</a>
-    <nav class="lp-nav" aria-label="ページ内"><a href="#lp-event" data-action="scroll-down">イベント</a><a href="#lp-event" data-action="start">サーキット</a></nav>
+    <nav class="lp-nav" aria-label="ページ内"><a href="#lp-event" data-action="scroll-down">イベント</a><a href="#lp-course" data-action="scroll-down">サーキット</a></nav>
     <ol class="steps" aria-label="予約の手順">
       <li data-for="map">場所</li>
       <li data-for="area">エリア</li>
@@ -63,32 +63,46 @@
     </div>
 
     <div class="lp-body">
-      <section class="lp-section" id="lp-event">
-        <h2 class="lp-title" data-reveal><span>EVENT</span>開催中のイベント</h2>
-        <article class="event-card" data-reveal>
-          <div class="event-date"><b>4/2</b><span>金 – 4/4 日</span></div>
+      <section class="lp-section" id="lp-event" aria-labelledby="lp-event-title">
+        <article class="event-row" data-reveal>
+          <p class="event-date" aria-label="4月2日から4日">4/2<span>–</span>4/4</p>
           <div class="event-main">
-            <h3>F1 日本グランプリ 2027</h3>
-            <p>鈴鹿サーキット（三重県）</p>
+            <h2 id="lp-event-title">F1 日本グランプリ 2027</h2>
+            <p>鈴鹿サーキット（三重県）　金曜〜日曜の3日間</p>
           </div>
-          <button class="btn btn-primary magnetic" type="button" data-action="start"><span>席を探す</span></button>
+          <button class="btn btn-primary btn-large magnetic" type="button" data-action="start"><span>席を探す</span></button>
         </article>
       </section>
 
-      <section class="lp-section">
-        <div class="lp-stats" data-reveal-group>
-          <div class="lp-stat" data-reveal><b><span data-count="5.807" data-decimals="3">5.807</span><small>km</small></b><span>コース1周（公式）</span></div>
-          <div class="lp-stat" data-reveal><b><span data-count="18">18</span><small>corners</small></b><span>コーナーの数（公式）</span></div>
-          <div class="lp-stat" data-reveal><b><span data-count="0" id="stat-stands">–</span><small>stands</small></b><span>3Dで再現したスタンド</span></div>
-        </div>
+      <!-- コースの線は、3Dと同じ中心線のデータから描く（js/ui/course.js） -->
+      <section class="lp-section" id="lp-course" aria-labelledby="lp-course-title">
+        <h2 class="lp-title" id="lp-course-title" data-reveal>地図データから、実寸で。</h2>
+        <p class="lp-lead" data-reveal>この線も、スタンドの印も、3Dのサーキットと同じデータから描いています。</p>
+        <svg class="lp-course-map" id="lp-course-map" role="img" aria-label="鈴鹿サーキットのコースの形と、V・B・C席の位置" data-reveal></svg>
+        <dl class="lp-stats" data-reveal>
+          <div><dt>コース1周（公式）</dt><dd><span data-count="5.807" data-decimals="3">5.807</span><small>km</small></dd></div>
+          <div><dt>コーナー（公式）</dt><dd><span data-count="18">18</span></dd></div>
+          <div><dt>3Dで再現したスタンド</dt><dd><span data-count="0" id="stat-stands">–</span></dd></div>
+        </dl>
       </section>
 
-      <section class="lp-section">
-        <h2 class="lp-title" data-reveal><span>FEATURES</span>GRIDVIEWの特長</h2>
-        <div class="lp-cards" data-reveal-group>
-          <div class="lp-card" data-reveal><i>01</i><h3>実寸の3Dサーキット</h3><p>国土地理院の標高と地図データから、地形・コース・スタンドを実寸で再現。</p></div>
-          <div class="lp-card" data-reveal><i>02</i><h3>座った視点で確認</h3><p>席を選ぶと、その席からコースがどう見えるかをそのまま体験できます。</p></div>
-          <div class="lp-card" data-reveal><i>03</i><h3>席までの道のりも</h3><p>ゲートから席までのルートと、途中のトイレ・売店などを3Dで案内します。</p></div>
+      <!-- 画像はこのサイトの席からの眺めをそのまま撮ったもの（生成素材ではない）。撮り直し方は README の「トップの眺めの画像」 -->
+      <section class="lp-section" aria-labelledby="lp-views-title">
+        <h2 class="lp-title" id="lp-views-title" data-reveal><span class="ph">席が変わると、</span><span class="ph">景色が変わる。</span></h2>
+        <p class="lp-lead" data-reveal>どれも、このサイトの3Dで実際に座ったときの画面です。</p>
+        <div class="lp-views" data-reveal-group>
+          <button class="lp-view" type="button" data-action="pick-stand" data-stand="V2" data-reveal>
+            <img src="assets/views/V2.webp" width="960" height="640" alt="V2席からの眺め。正面にピットビルとホームストレート" loading="lazy" decoding="async">
+            <span class="lp-view-name"><b>V2</b>メインストレート</span><span class="lp-view-go">このスタンドへ</span>
+          </button>
+          <button class="lp-view" type="button" data-action="pick-stand" data-stand="B2" data-reveal>
+            <img src="assets/views/B2.webp" width="960" height="640" alt="B2席からの眺め。2コーナーの全体を見下ろす" loading="lazy" decoding="async">
+            <span class="lp-view-name"><b>B2</b>2コーナー</span><span class="lp-view-go">このスタンドへ</span>
+          </button>
+          <button class="lp-view" type="button" data-action="pick-stand" data-stand="C" data-reveal>
+            <img src="assets/views/C.webp" width="960" height="640" alt="C席からの眺め。芝生の向こうに2コーナーの出口" loading="lazy" decoding="async">
+            <span class="lp-view-name"><b>C</b>2コーナー</span><span class="lp-view-go">このスタンドへ</span>
+          </button>
         </div>
       </section>
 
@@ -97,17 +111,25 @@
         <figure class="lp-mood-frame" data-reveal><figcaption class="lp-mood-cap">イメージ映像（AI生成）</figcaption></figure>
       </section>
 
-      <section class="lp-section">
-        <h2 class="lp-title" data-reveal><span>HOW TO</span>ご利用の流れ</h2>
+      <section class="lp-section" aria-labelledby="lp-flow-title">
+        <h2 class="lp-title" id="lp-flow-title" data-reveal>選び方</h2>
         <ol class="lp-flow" data-reveal-group>
-          <li data-reveal><b>チケットを購入</b>「チケットを購入」からスタンド選びへ</li>
-          <li data-reveal><b>スタンドを選ぶ</b>3Dのサーキット上から気になるスタンドへ</li>
-          <li data-reveal><b>席を選ぶ</b>エリア・列・席の順に絞り込み</li>
-          <li data-reveal><b>眺めを確認して予約</b>座った視点を見てカートへ</li>
+          <li data-reveal><b>スタンドを選ぶ</b>上空からの3Dの地図で、気になる場所へ。</li>
+          <li data-reveal><b>席を選ぶ</b>エリア、列、席の順に近づいていきます。</li>
+          <li data-reveal><b>座って確かめる</b>その席の目の高さから、コースを見渡せます。</li>
+          <li data-reveal><b>道のりを見て予約</b>ゲートからのルートとトイレの場所も確認できます。</li>
         </ol>
       </section>
 
-      <p class="hero-note">これはデモサイトです。日程・料金・空席はすべて架空で、実際の購入はできません。</p>
+      <section class="lp-section lp-end" data-reveal>
+        <p><span class="ph">座ってから、</span><span class="ph">席を決める。</span></p>
+        <button class="btn btn-primary btn-large magnetic" type="button" data-action="start"><span>チケットを購入</span></button>
+      </section>
+
+      <footer class="lp-foot">
+        <p>これはデモサイトです。日程・料金・空席はすべて架空で、実際の購入はできません。</p>
+        <p>© OpenStreetMap contributors / 国土地理院（標高タイル・シームレス空中写真） / Circuit outline: bacinger/f1-circuits</p>
+      </footer>
     </div>
   </div>
 
@@ -136,7 +158,7 @@
       <div class="hud-actions">
         <button class="btn btn-primary" type="button" data-action="add-to-cart" id="hud-add">この席をカートに入れる</button>
       </div>
-      <p class="hud-hint">ドラッグで見回す　ホイールでズーム</p>
+      <p class="hud-hint"><span class="for-mouse">ドラッグで見回す　ホイールでズーム</span><span class="for-touch">指で見回す　2本指でズーム</span></p>
     </div>
     <!-- 席までの行き方（行く／観る／帰る）。中身は panel.js の guideCard -->
     <aside class="hud-guide" id="hud-guide" aria-label="席までの行き方" aria-live="polite"></aside>

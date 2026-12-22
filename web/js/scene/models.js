@@ -22,6 +22,7 @@
 // 読み込み：near があるモデルは、近づいたとき（near の1.5倍）に初めて読む。無いモデルは起動のあとすぐ読む。
 // 読み込むまで・遠くにいるあいだは、structures.js が残しておいた今の形（proxy）を見せる。
 import * as THREE from "three";
+import { addDetailByName, detailOn } from "./detail.js";
 
 const BASE = "assets/models/";
 const PREFETCH = 1.5;     // near のこの倍の距離まで近づいたら読み始める
@@ -72,6 +73,8 @@ export function createModels(data, world, structures) {
       o.castShadow = m.castShadow !== false;
       o.receiveShadow = true;
       for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+        addDetailByName(mat);   // 芝・舗装・砂などの細かなむら
+        if (mat.name === "water" && detailOn()) mat.roughness = 0.16;   // 池に空が映るように
         for (const v of Object.values(mat)) if (v?.isTexture) v.anisotropy = aniso;
       }
     });

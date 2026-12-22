@@ -1,16 +1,26 @@
 // 席を1つずつ置く（選んだスタンドの全エリア分）。数千席あるので InstancedMesh で1回に描く
 import * as THREE from "three";
+import { addDetail } from "./detail.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seatPosition, seatIndex, seatFromIndex, seatCount, getSeatSpec } from "../booking/seatGeometry.js";
 import { isSold } from "../booking/availability.js";
 import { seatColor, isBench, benchLegs } from "./standStyle.js";
 
+function bend(geo, fn) {
+  const p = geo.getAttribute("position");
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, ...fn(p.getX(i), p.getY(i), p.getZ(i)));
+  const g = geo.toNonIndexed();
+  g.computeVertexNormals();
+  return g;
+}
+
 // 1席の形：座面・背もたれ・脚。前（コース側）が -z
 function seatShape() {
-  const pan = new THREE.BoxGeometry(0.44, 0.07, 0.4).translate(0, 0.42, -0.02);
-  const back = new THREE.BoxGeometry(0.44, 0.42, 0.06).translate(0, 0.66, 0.2);
+  // 座面は前が少し高く、背もたれは上がすぼまって後ろへ倒れる（箱の頂点を動かすだけ。三角形の数は箱と同じ）
+  const pan = bend(new THREE.BoxGeometry(0.44, 0.07, 0.4).translate(0, 0.42, -0.02), (x, y, z) => [x * (z < 0 ? 0.92 : 1), y - z * 0.1, z]);
+  const back = bend(new THREE.BoxGeometry(0.44, 0.42, 0.06).translate(0, 0.66, 0.2), (x, y, z) => (y > 0.66 ? [x * 0.84, y, z + 0.07] : [x, y, z]));
   const leg = new THREE.BoxGeometry(0.1, 0.38, 0.1).translate(0, 0.19, 0.05);
-  return mergeGeometries([pan, back, leg].map((g) => g.toNonIndexed()));
+  return mergeGeometries([pan, back, leg.toNonIndexed()]);
 }
 
 // ベンチ（背もたれ無し）の1席ぶん：席の間隔と同じ幅の板と、下の支え。となりの席とつながって1本のベンチに見える
@@ -46,6 +56,10 @@ export const SEAT_COLORS = {
   selected: new THREE.Color(0x7a2fd6),
 };
 
+const WEAR = 0.2, WEAR_BENCH = 0.05;   // ベンチは隣とつながった板なので、ごくわずかに
+const tone = new THREE.Color();
+const wear = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
+
 export function createSeats(world) {
   const group = new THREE.Group();
   world.scene.add(group);
@@ -71,7 +85,7 @@ export function createSeats(world) {
         legMat = legMats.get(key);
       }
       const count = seatCount(section);
-      const mesh = new THREE.InstancedMesh(shape, new THREE.MeshStandardMaterial({ roughness: 0.7 }), count);
+      const mesh = new THREE.InstancedMesh(shape, addDetail(new THREE.MeshStandardMaterial({ roughness: 0.65 }), "concrete"), count);
       const [vx, vz] = section.v;
       const rot = new THREE.Matrix4().makeRotationY(Math.atan2(vx, vz));
       const m = new THREE.Matrix4();
@@ -85,7 +99,7 @@ export function createSeats(world) {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.userData.section = section;
-      blocks.push({ section, mesh, real });
+      blocks.push({ section, mesh, real, bench });
       group.add(mesh);
       if (legs) addLegs(section, rot, legs.every / pitch, legMat);
     }
@@ -116,11 +130,13 @@ export function createSeats(world) {
 
   // fn(section, row, seat) が色名を返す（null なら空席/売り切れの通常色。"real" は実際の座席の色）
   function paint(fn) {
-    for (const { section, mesh, real } of blocks) {
+    for (const { section, mesh, real, bench } of blocks) {
       for (let r = 0; r < section.rows; r++) {
         for (let s = 0; s < section.rowSeats[r]; s++) {
           const name = fn(section, r, s) ?? (isSold(section, r, s) ? "sold" : "free");
-          mesh.setColorAt(seatIndex(section, r, s), name === "real" ? real : SEAT_COLORS[name]);
+          const i = seatIndex(section, r, s);
+          // 実際の座席の色は、1席ずつわずかに濃さを変える（日焼け・汚れ。全部同じだと1枚の板に見える）
+          mesh.setColorAt(i, name === "real" ? tone.copy(real).multiplyScalar(1 + (wear(i) - 0.5) * (bench ? WEAR_BENCH : WEAR)) : SEAT_COLORS[name]);
         }
       }
       mesh.instanceColor.needsUpdate = true;
