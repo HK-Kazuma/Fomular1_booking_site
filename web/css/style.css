@@ -826,3 +826,95 @@ body[data-step="drive"] .drive-hud { display: block; }
   .drive-top { left: 10px; top: calc(12px + env(safe-area-inset-top)); gap: 6px; }
   .drive-top .btn { padding: 6px 11px; font-size: 12px; }
 }
+
+/* 横に少し狭い画面：トップでは見えない手順の帯が場所を取り、メニューの文字が縦に潰れるので外す */
+.lp-nav a { white-space: nowrap; }
+@media (max-width: 1000px) { body[data-step="hero"] .steps { display: none; } }
+
+/* 走行モード：切り欠き（ノッチ）の下にボタンや表示が入らないようにする。指で操作する画面ではキーの説明を出さない */
+.drive-hud { --l: max(16px, env(safe-area-inset-left)); --r: max(16px, env(safe-area-inset-right)); }
+.drive-top, .drive-map, .drive-pad { left: var(--l); }
+.drive-times, .drive-speed { right: var(--r); }
+.drive-pad.is-right { left: auto; right: var(--r); }
+@media (max-width: 760px) and (orientation: portrait) {
+  .drive-top { left: 10px; }
+  .drive-times { right: 10px; }
+}
+@media (pointer: coarse) { .drive-keys { display: none; } }
+@media (pointer: coarse) and (orientation: portrait) { .drive-speed { right: 10px; } }
+
+/* ── スマホの横画面（main.js の landscapePhone と同じ条件）───────────
+   高さが 320〜430px しかない。パネルは下からのシートではなく右に置き、上のバーと文字を詰める */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --side: min(44vw, 380px); --sl: max(16px, env(safe-area-inset-left)); --sr: max(12px, env(safe-area-inset-right)); }
+  .topbar { height: 48px; padding: 0 var(--sr) 0 var(--sl); gap: 10px; }
+  .brand { font-size: 20px; }
+  .cart-btn { padding: 4px 10px; font-size: 12px; }
+  .lang-btn { padding: 3px 9px; font-size: 12px; }
+  .steps { padding: 3px; gap: 0; }
+  .steps li { padding: 2px 4px; font-size: 0; }
+  .steps li::before { margin-right: 0; font-size: 12px; }
+  .steps li.is-current { padding: 2px 9px 2px 3px; font-size: 12px; }
+  .steps li.is-current::before { margin-right: 5px; }
+  .photo-toggle, .attribution, .hero-scroll { display: none; }
+  body[data-step="map"] .attribution { display: block; left: var(--sl); right: calc(var(--side) + 28px); bottom: 4px; font-size: 9px; line-height: 1.4; }
+
+  /* トップ：見出しからボタンまでを1画面に収める */
+  .hero { height: 100vh; height: 100svh; min-height: 0; }
+  .hero-inner { max-width: 640px; padding: 48px var(--sr) 22px var(--sl); }
+  .hero-event { font-size: 12px; }
+  .hero-tag { display: inline-block; margin: 0 10px 0 0; }
+  .hero h1 { font-size: clamp(28px, 10vh, 40px); margin: 4px 0 8px; }
+  .hero-lead { font-size: 13px; line-height: 1.6; margin: 0 0 14px; }
+  .hero-actions { flex-wrap: nowrap; gap: 10px; }
+  .hero-actions .btn-large, .hero-actions .btn-glass, .hero-actions .btn-primary { flex: 0 0 auto; padding: 10px 18px; font-size: 14px; white-space: nowrap; }
+
+  /* 予約：パネルは右。上のバーのすぐ下から画面の下まで使う */
+  .panel { top: 52px; right: var(--sr); left: auto; bottom: 8px; width: var(--side); max-height: none; transform: translateX(calc(100% + 60px)); }
+  .panel-body { padding: 14px 16px 18px; }
+  .panel h2 { font-size: 18px; }
+  .panel .sub { margin-bottom: 10px; }
+  .panel .back { margin-bottom: 4px; }
+
+  /* 席からの眺め：カードは左下に低く。景色の真ん中を空ける */
+  .hud-back { top: 54px; left: var(--sl); padding: 6px 14px; font-size: 12px; }
+  .hud-guide { top: 52px; left: auto; right: var(--sr); width: var(--side); max-height: calc(100% - 60px); padding: 12px 14px; }
+  .hud-guide.is-collapsed { width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+  .hud-guide.is-collapsed .guide-show { background: rgba(248, 248, 245, .97); }
+  .hud-card {
+    left: 50%; bottom: 8px; width: auto; min-width: 0; max-width: calc(100% - 32px); padding: 8px 14px;
+    display: grid; grid-template-columns: auto auto auto; align-items: center; gap: 0 14px; text-align: left; white-space: nowrap;
+  }
+  .hud-place { grid-column: 2; grid-row: 1; align-self: end; font-size: 11px; line-height: 1.4; }
+  .hud-seat { grid-column: 1; grid-row: 1 / 3; font-size: 28px; }
+  .hud-seat span { font-size: 12px; margin: 0 5px 0 1px; }
+  .hud-meta { grid-column: 2; grid-row: 2; align-self: start; margin: 0; font-size: 11px; line-height: 1.4; }
+  .hud-actions { grid-column: 3; grid-row: 1 / 3; margin: 0; }
+  .hud-actions .btn { padding: 9px 14px; font-size: 13px; }
+  .hud-hint { display: none; }
+  .seat-hud:has(.hud-guide:not(.is-collapsed):not([hidden])) .hud-card { display: none; }   /* 行き方を開いているあいだは、下のカードに重なるので隠す */
+
+  .modal { padding: 8px; }
+  .modal-card { padding: 16px 20px; max-height: 100%; }
+
+  /* 走行：タイム・速度・ボタンを小さくして、右側で重ならないようにする */
+  .drive-top { top: 10px; }
+  .drive-top .btn { padding: 6px 12px; font-size: 12px; }
+  .drive-times { top: 10px; padding: 6px 10px; }
+  .drive-times dt { font-size: 11px; }
+  .drive-times dd { font-size: 12px; }
+  .drive-times .is-now dd { font-size: 17px; }
+  .drive-note { top: 12px; padding: 4px 14px; font-size: 14px; }
+  .drive-limit { top: 52px; padding: 5px 18px 7px; }
+  .drive-limit b { font-size: 17px; }
+  .drive-limit span { font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .drive-map { top: 50px; bottom: auto; width: 120px; height: 72px; }
+  .drive-speed { top: 92px; bottom: auto; width: 132px; padding: 5px 10px 9px; }
+  .drive-speed b { font-size: 34px; }
+  .drive-gear { left: 10px; top: 8px; font-size: 24px; }
+  .drive-pad { bottom: max(12px, env(safe-area-inset-bottom)); }
+  .drive-pad button { width: 72px; height: 72px; }
+  .drive-pad .is-go { height: 88px; }
+}
