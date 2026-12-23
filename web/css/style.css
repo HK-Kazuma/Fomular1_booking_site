@@ -905,9 +905,6 @@ body[data-step="drive"] .drive-hud { display: block; }
   .drive-times dd { font-size: 12px; }
   .drive-times .is-now dd { font-size: 17px; }
   .drive-note { top: 12px; padding: 4px 14px; font-size: 14px; }
-  .drive-limit { top: 52px; padding: 5px 18px 7px; }
-  .drive-limit b { font-size: 17px; }
-  .drive-limit span { font-size: 12px; }
 }
 @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   .drive-map { top: 50px; bottom: auto; width: 120px; height: 72px; }
