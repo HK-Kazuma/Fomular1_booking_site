@@ -815,6 +815,11 @@ body[data-step="drive"] .drive-hud { display: block; }
 @media (pointer: coarse) and (orientation: portrait) { .drive-speed { bottom: auto; right: 10px; top: calc(106px + env(safe-area-inset-top)); width: 138px; } }
 @media (max-width: 900px) { .drive-keys { display: none; } }
 @media (max-width: 760px) {
+  /* トップのボタンは3つ：後ろの2つを横に並べて、見出しが上のバーに重ならないようにする */
+  .hero-actions { gap: 10px; }
+  .hero-actions .btn-large { font-size: 16px; padding: 13px 28px; }
+  .hero-actions .btn-glass { flex: 1 1 0; padding: 12px 8px; font-size: 14px; white-space: nowrap; }
+  .hero-actions .btn-primary { flex: 1 0 100%; }
   .drive-times { top: calc(12px + env(safe-area-inset-top)); right: 10px; padding: 7px 10px; }
   .drive-times .is-now dd { font-size: 18px; }
   .drive-times dd { font-size: 13px; }
