@@ -33,8 +33,12 @@
       <li data-for="checkout">確認</li>
     </ol>
     <button class="cart-btn" type="button" data-action="open-cart" aria-label="カートを見る">
-      カート <span class="cart-count">0</span>
+      <span class="cart-label">カート</span> <span class="cart-count">0</span>
     </button>
+    <div class="lang-switch" role="group" aria-label="Language / 言語">
+      <button class="lang-btn is-on" type="button" data-lang="ja" aria-pressed="true">日本語</button>
+      <button class="lang-btn" type="button" data-lang="en" aria-pressed="false">EN</button>
+    </div>
   </header>
 
   <!-- トップ（上は現在の鈴鹿サーキットの3Dが背景に見える。下へ送ると3Dが斜め上空へ傾き、案内が出てくる。動きは js/ui/motion.js） -->

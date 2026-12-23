@@ -1,5 +1,6 @@
 // 起動と画面の切り替え（手順の状態 → カメラ・3D・パネルに反映）
 import * as THREE from "three";
+import "./i18n.js";
 import { loadAssets } from "./data.js";
 import { createWorld } from "./scene/world.js";
 import { loadLook } from "./scene/look.js";
