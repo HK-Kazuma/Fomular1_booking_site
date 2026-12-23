@@ -650,7 +650,9 @@ function fences(data, struct, ground, group, parts, proxies, areaWalls = new Map
       if (a.pit && b.pit) {
         const e = t + 0.012;
         const d0 = Math.hypot(b.x - a.x, b.z - a.z);
-        const u0 = boardLen / (2 * BOARD_LEN), u1 = (boardLen + d0) / (2 * BOARD_LEN);
+        // 進む向きの右側の壁は、コースから見ると左右が逆になるので、絵を反対向きに貼る（文字が裏返らないように）
+        const dir = a.sx * (b.z - a.z) - a.sz * (b.x - a.x) > 0 ? 1 : -1;
+        const u0 = (dir * boardLen) / (2 * BOARD_LEN), u1 = (dir * (boardLen + d0)) / (2 * BOARD_LEN);
         quad(T.boardPos, [a.x - a.sx * e, a.y + 0.12, a.z - a.sz * e], [b.x - b.sx * e, b.y + 0.12, b.z - b.sz * e],
           [b.x - b.sx * e, yb - 0.1, b.z - b.sz * e], [a.x - a.sx * e, ya - 0.1, a.z - a.sz * e]);
         T.boardUv.push(u0, 0, u1, 0, u1, 1, u0, 0, u1, 1, u0, 1);
@@ -979,6 +981,7 @@ export function createStructures(data, path) {
   return {
     group,
     proxies,   // Blender のモデルに差し替える建物の、今の形（建物のID → 塊）
+    fence,     // 自動の金網の位置（点ごとの、中心線からの距離）。走行モードの壁に使う
     roofs,     // 屋根つきスタンドの屋根（スタンドのID → 塊）。モデルが屋根を持つときは userData.replaced で隠す
     // 上から席を選ぶあいだは、選んだスタンドの屋根を外して席が見えるようにする
     hideRoof(standId) { for (const [id, g] of roofs) g.visible = id !== standId && !g.userData.replaced; },
