@@ -2,17 +2,19 @@
 //   ground.js … 路面・壁 / physics.js … 車の動き / carModel.js … マシンの形と影 / input.js … 操作
 import * as THREE from "three";
 import { createDriveGround } from "./ground.js";
-import { createCarState, stepCar, gearOf } from "./physics.js";
+import { createCarState, stepCar, gearOf, outsideShare } from "./physics.js";
 import { loadCar } from "./carModel.js";
 import { createInput } from "./input.js";
 import { START_LINE } from "../scene/layout.js";
 import { getLang } from "../i18n.js";
 
 const BEST_KEY = "gridview-drive-best";
+const LIMIT_SHARE = 0.6;      // トラックリミット：車体のこの割合以上がコースの外に出たら、その周のタイムを無効にする
+const LIMIT_NOTE_MS = 4000;   // 警告を出しておく時間（出ているあいだは出し続ける）
 const CAM = { back: 6.4, up: 2.15, ahead: 7, lookUp: 0.75, fov: 50, fovFast: 66 };   // マシンの後ろ・上(m)、見る点、縦の画角
 const TEXT = {
-  ja: { loading: "マシンとコースを準備しています…", failed: "マシンを読み込めませんでした。もう一度お試しください。", lap: "今の周", last: "前の周", best: "ベスト", off: "コース外", wrong: "逆走しています", reset: "コースに戻す", exit: "走行を終える", keys: "↑ アクセル　↓ ブレーキ　← → ハンドル　R コースに戻す　Esc 終わる", newBest: "ベスト更新", left: "左へ", right: "右へ", throttle: "アクセル", brake: "ブレーキ" },
-  en: { loading: "Getting the car and track ready…", failed: "The car could not be loaded. Please try again.", lap: "Lap", last: "Last", best: "Best", off: "Off track", wrong: "Wrong way", reset: "Back to track", exit: "Stop driving", keys: "↑ Throttle　↓ Brake　← → Steer　R Back to track　Esc Exit", newBest: "New best", left: "Left", right: "Right", throttle: "Throttle", brake: "Brake" },
+  ja: { loading: "マシンとコースを準備しています…", failed: "マシンを読み込めませんでした。もう一度お試しください。", lap: "今の周", last: "前の周", best: "ベスト", off: "コース外", limit: "トラックリミット", limitSub: "この周のタイムは無効です", invalid: "無効", wrong: "逆走しています", reset: "コースに戻す", exit: "走行を終える", keys: "↑ アクセル　↓ ブレーキ　← → ハンドル　R コースに戻す　Esc 終わる", newBest: "ベスト更新", left: "左へ", right: "右へ", throttle: "アクセル", brake: "ブレーキ" },
+  en: { loading: "Getting the car and track ready…", failed: "The car could not be loaded. Please try again.", lap: "Lap", last: "Last", best: "Best", off: "Off track", limit: "Track limits", limitSub: "This lap time is deleted", invalid: "Deleted", wrong: "Wrong way", reset: "Back to track", exit: "Stop driving", keys: "↑ Throttle　↓ Brake　← → Steer　R Back to track　Esc Exit", newBest: "New best", left: "Left", right: "Right", throttle: "Throttle", brake: "Brake" },
 };
 const clock = (t) => (t == null ? "–:––.–––" : `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, "0")}`);
 
@@ -26,6 +28,7 @@ function buildHud(points) {
     </div>
     <dl class="drive-times"><div class="is-now"><dt data-t="lap"></dt><dd data-v="lap"></dd></div><div><dt data-t="last"></dt><dd data-v="last"></dd></div><div><dt data-t="best"></dt><dd data-v="best"></dd></div></dl>
     <p class="drive-note" role="status"></p>
+    <p class="drive-limit" role="alert" hidden><b data-t="limit"></b><span data-t="limitSub"></span></p>
     <svg class="drive-map" aria-hidden="true"><path/><circle/></svg>
     <div class="drive-speed"><span class="drive-gear"></span><b></b><small>km/h</small><i class="drive-rev"><i></i></i></div>
     <p class="drive-keys for-mouse"></p>
@@ -45,7 +48,7 @@ function buildHud(points) {
 export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
   const hud = buildHud(data.scene.track.points);
   const $ = (q) => hud.querySelector(q);
-  const ui = { lap: $('[data-v="lap"]'), last: $('[data-v="last"]'), best: $('[data-v="best"]'), note: $(".drive-note"), dot: $(".drive-map circle"), speed: $(".drive-speed b"), gear: $(".drive-gear"), rev: $(".drive-rev i"), loading: $(".drive-loading") };
+  const ui = { lap: $('[data-v="lap"]'), last: $('[data-v="last"]'), best: $('[data-v="best"]'), note: $(".drive-note"), limit: $(".drive-limit"), dot: $(".drive-map circle"), speed: $(".drive-speed b"), gear: $(".drive-gear"), rev: $(".drive-rev i"), loading: $(".drive-loading") };
   const input = createInput(hud, { onReset: () => reset(), onExit: () => onExit() });
   $('[data-drive="exit"]').addEventListener("click", () => onExit());
   $('[data-drive="reset"]').addEventListener("click", (e) => { e.currentTarget.blur(); reset(); });
@@ -55,7 +58,7 @@ export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
   let text = TEXT.ja;
   let pilot = null;                 // 動作確認用：操作を差し替える関数（車の状態 → 操作）
   const state = createCarState();
-  const lap = { time: null, dist: 0, last: null, best: null, note: "", noteUntil: 0, prevS: 0 };
+  const lap = { time: null, dist: 0, last: null, best: null, note: "", noteUntil: 0, prevS: 0, invalid: false, lastInvalid: false, out: false, limitUntil: 0 };
   try { lap.best = Number(localStorage.getItem(BEST_KEY)) || null; } catch { /* 保存を読めなくても走れる */ }
   const cam = { yaw: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), y: 0, fov: CAM.fov, shake: 0 };
   let gear = 1, bodyPitch = 0, bodyRoll = 0;
@@ -124,7 +127,7 @@ export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
     }
     if (mine !== session || !active) return;
     placeAt(START_LINE - 12);
-    Object.assign(lap, { time: null, dist: 0, last: null, noteUntil: 0 });
+    Object.assign(lap, { time: null, dist: 0, last: null, noteUntil: 0, invalid: false, lastInvalid: false, out: false, limitUntil: 0 });
     car.group.visible = true;
     rig.setPose({ pos: world.camera.position.clone(), target: new THREE.Vector3(state.x, state.where.roadY, state.z), fov: CAM.fov });
     update(0);
@@ -161,15 +164,27 @@ export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
       else if (lap.dist > ground.length * 0.95) {                  // 後戻りして越え直しただけの周は数えない
         const t = lap.time - spare;
         lap.last = t;
-        if (!lap.best || t < lap.best) {
+        lap.lastInvalid = lap.invalid;
+        if (lap.invalid) { /* トラックリミットの周は、ベストにも残さない */ }
+        else if (!lap.best || t < lap.best) {
           lap.best = t;
           lap.note = `${text.newBest} ${clock(t)}`; lap.noteUntil = performance.now() + 5000;
           try { if (!pilot) localStorage.setItem(BEST_KEY, String(t)); } catch { /* 残せなくても走れる */ }
         }
         lap.time = spare; lap.dist = rel(s);
+        lap.invalid = false; lap.limitUntil = 0;                   // 次の周は、また計測できる
       }
     }
     lap.prevS = s;
+
+    // トラックリミット（路面の種類で出す「コース外」とは別の判定）。計測中の周だけを見る。
+    // 外に出たままラインを越えたときは、次の周を始まりから無効にはせず、100m 走っても戻らなければ無効にする
+    const out = outsideShare(state) >= LIMIT_SHARE;
+    if (out && lap.time != null) {
+      if (!lap.out || lap.dist > 100) lap.invalid = true;
+      if (lap.invalid) lap.limitUntil = performance.now() + LIMIT_NOTE_MS;
+    }
+    lap.out = out;
   }
 
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -219,7 +234,9 @@ export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
     put(ui.gear, "gear", g.gear < 0 ? "R" : String(g.gear));
     ui.rev.style.transform = `scaleX(${g.rev.toFixed(3)})`;
     put(ui.lap, "lap", clock(lap.time));
-    put(ui.last, "last", clock(lap.last));
+    ui.lap.classList.toggle("is-invalid", lap.invalid);
+    ui.limit.hidden = performance.now() >= lap.limitUntil;
+    put(ui.last, "last", lap.lastInvalid ? text.invalid : clock(lap.last));
     put(ui.best, "best", clock(lap.best));
     const along = state.vx * state.where.tx + state.vz * state.where.tz;
     const note = along < -4 ? text.wrong : performance.now() < lap.noteUntil ? lap.note : state.surface === "grass" ? text.off : "";
