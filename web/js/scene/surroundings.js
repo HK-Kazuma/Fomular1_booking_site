@@ -1,6 +1,7 @@
 // サーキットの周り：木（広葉樹・針葉樹・低木）、道路、観覧車（形は ferrisWheel.js）、タンク・煙突
 // 木は数が多い（1万6千本ほど）ので、種類と場所のかたまりごとに InstancedMesh でまとめて描く
 import * as THREE from "three";
+import { addDetail, detailOn } from "./detail.js";
 import { modelAreas } from "./areas.js";
 import { createFerrisWheel, underWheel } from "./ferrisWheel.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -34,17 +35,41 @@ const TREE_SHAPES = [
   // 0 広葉樹：幹＋丸い葉
   () => mergeGeometries([
     tint(new THREE.CylinderGeometry(0.035, 0.05, 0.5, 5, 1, true).translate(0, 0.25, 0), TRUNK),
-    tint(new THREE.IcosahedronGeometry(0.33, 0).scale(1, 0.85, 1).translate(0, 0.66, 0), 0xffffff),
+    foliage(new THREE.IcosahedronGeometry(0.33, 0).scale(1, 0.95, 1).translate(0, 0.64, 0), { cy: 0.64 }),
   ]),
   // 1 針葉樹：幹＋円すい
   () => mergeGeometries([
     tint(new THREE.CylinderGeometry(0.03, 0.045, 0.35, 5, 1, true).translate(0, 0.175, 0), TRUNK),
-    tint(new THREE.ConeGeometry(0.24, 0.78, 7, 1).translate(0, 0.6, 0), 0xffffff),
+    foliage(new THREE.ConeGeometry(0.24, 0.78, 7, 1).translate(0, 0.6, 0), { cy: 0.45, bump: 0.08 }),
   ]),
   // 2 低木：低い丸い茂み
-  () => tint(new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.7, 1).translate(0, 0.32, 0), 0xffffff),
+  () => foliage(new THREE.IcosahedronGeometry(0.5, 0).scale(1, 0.7, 1).translate(0, 0.32, 0), { cy: 0.32 }),
 ];
-const LEAF = [0xa9bb98, 0x92a68c, 0xb3c1a1];   // 淡い緑（模型の木の色）
+const LEAF_PLAIN = [0xa9bb98, 0x92a68c, 0xb3c1a1];   // 淡い緑（白い模型のとき・?detail=0）
+const LEAF = [0x8aa866, 0x64845a, 0x93ab6a];         // 地形の森・低木の色（terrain.js の COVER_COLORS）になじむ緑
+
+// 葉のかたまりを、角ばった石ではなく茂みに見せる。三角形の数は変えない：
+//   ・頂点を少しでこぼこに動かす ・面ごとの折れ目を消して丸く照らす ・下ほど暗く（枝の陰）、上ほど明るく塗る
+function foliage(geo, { cy, bump = 0.16 }) {
+  if (!detailOn()) return tint(geo, 0xffffff);
+  const g = tint(geo, 0xffffff);
+  const p = g.getAttribute("position"), n = g.getAttribute("normal"), c = g.getAttribute("color");
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    // 同じ場所の頂点は同じだけ動かす（すき間が開かないように、座標から量を決める）
+    const h = Math.sin(Math.round(v.x * 100) * 1.7 + Math.round(v.y * 100) * 2.9 + Math.round(v.z * 100) * 4.1);
+    const k = 1 + h * bump;
+    p.setXYZ(i, v.x * k, cy + (v.y - cy) * k, v.z * k);
+    v.set(v.x, (v.y - cy) * 1.1 + 0.05, v.z).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+    const t = THREE.MathUtils.clamp((p.getY(i) - min.y) / (max.y - min.y), 0, 1);
+    c.setXYZ(i, 0.5 + 0.62 * t, 0.52 + 0.6 * t, 0.5 + 0.5 * t);
+  }
+  return g;
+}
 
 // 木は 400m 四方のかたまりに分けて描く。1つの InstancedMesh だと
 // 画面の外（席の後ろ側など）の木まで毎回描くことになるので、かたまりごとに画面外なら飛ばす
@@ -58,6 +83,9 @@ function trees(list, ground, group, skip) {
     tiles.get(key).push(i);
   });
   const shapes = TREE_SHAPES.map((make) => make());
+  const leaf = detailOn() ? LEAF : LEAF_PLAIN;
+  addDetail(TREE, "leaf");
+  addDetail(ROAD, "asphalt");
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const c = new THREE.Color();
@@ -71,7 +99,7 @@ function trees(list, ground, group, skip) {
       m.compose(p.set(x, ground(x, z) - 0.2, z), q, s.set(h * w, h, h * w));
       mesh.setMatrixAt(k, m);
       // 色を少しずつ変える（明るさ ±7%、色み少し）
-      c.setHex(LEAF[kind]).offsetHSL((rand(i, 3) - 0.5) * 0.04, 0, (rand(i, 4) - 0.5) * 0.14);
+      c.setHex(leaf[kind]).offsetHSL((rand(i, 3) - 0.5) * 0.04, 0, (rand(i, 4) - 0.5) * 0.14);
       mesh.setColorAt(k, c);
     });
     mesh.computeBoundingSphere();   // かたまりの範囲（画面外判定に使う）

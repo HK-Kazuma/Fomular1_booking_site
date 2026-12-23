@@ -121,7 +121,6 @@ body:not([data-step="hero"]) .landing { opacity: 0; pointer-events: none; visibi
 }
 .hero-event { margin: 0; font-weight: 500; font-size: 14px; opacity: .92; }
 .hero-lead { max-width: 32em; margin: 0 0 28px; text-shadow: 0 1px 12px rgba(0,0,0,.4); }
-.hero-note { font-size: 12px; color: var(--ink-soft); text-align: center; margin: 0; padding: 8px 0 56px; }
 .btn-glass { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.7); color: #fff; backdrop-filter: blur(6px); }
 .btn-glass:hover { background: #fff; color: var(--ink); }
 .hero-scroll {
@@ -131,25 +130,8 @@ body:not([data-step="hero"]) .landing { opacity: 0; pointer-events: none; visibi
 }
 .hero-scroll::after { content: ""; display: block; width: 1px; height: 44px; margin: 8px auto 0; background: var(--ink); }
 
-.lp-body { background: var(--paper); padding: 0 24px; }
-.lp-section { max-width: 960px; margin: 0 auto; padding: 48px 0 8px; }
-.lp-title { margin: 0 0 20px; font-size: 22px; font-weight: 700; display: flex; align-items: baseline; gap: 14px; }
-.lp-title span { font-family: var(--display); font-weight: 800; font-size: 14px; letter-spacing: .18em; color: var(--purple); }
-.event-card {
-  display: flex; align-items: center; gap: 24px; padding: 20px 24px;
-  background: #fff; border: 1px solid var(--line); border-radius: var(--r-large);
-}
-.event-date { display: grid; justify-items: center; min-width: 84px; padding-right: 24px; border-right: 1px solid var(--line); }
-.event-date b { font-family: var(--display); font-size: 36px; line-height: 1; }
-.event-date span { font-size: 12px; color: var(--ink-soft); }
-.event-main { flex: 1; }
-.event-main h3 { margin: 0; font-size: 20px; }
-.event-main p { margin: 2px 0 0; color: var(--ink-soft); }
-.lp-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-.lp-card { background: #fff; border: 1px solid var(--line); border-radius: var(--r-large); padding: 20px; }
-.lp-card i { font-family: var(--display); font-style: normal; font-weight: 800; color: var(--purple); font-size: 20px; }
-.lp-card h3 { margin: 4px 0 6px; font-size: 17px; }
-.lp-card p { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.lp-section { margin: 0 auto; }
+.lp-title { font-weight: 700; }
 .lp-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; counter-reset: flow; }
 .lp-flow li { counter-increment: flow; position: relative; padding: 16px 16px 16px 52px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-large); font-size: 13px; color: var(--ink-soft); }
 .lp-flow li::before {
@@ -350,7 +332,6 @@ body[data-step="seat"] .photo-toggle { top: 132px; }
   .steps li.is-current { font-size: 12px; }
   .hero-inner { padding: 0 20px 64px; }
   .hero-scroll, .lp-nav { display: none; }
-  .event-card { flex-wrap: wrap; }
   .panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 46vh; transform: translateY(110%); }
   .hud-card { min-width: 0; width: calc(100% - 24px); bottom: 12px; padding: 12px 14px; }
   .hud-seat { font-size: 36px; }
@@ -592,8 +573,8 @@ body:not(.is-ready) .hero h1 .intro { opacity: 1; transform: translate3d(0, 108%
     linear-gradient(0deg, rgba(11,15,19,.85) 0, rgba(11,15,19,0) 30%);
 }
 
-/* ── 流れる帯（画面の外では止める：.is-paused） ── */
-.lp-marquee { overflow: hidden; padding: 18px 0 10px; background: linear-gradient(rgba(11,15,19,.85), rgba(11,15,19,.9)); border-block: 1px solid var(--hair); }
+/* ── 流れる帯（画面の外では止める：.is-paused）。ここで3Dの景色が夜の色に沈む ── */
+.lp-marquee { overflow: hidden; padding: 18px 0 26px; background: linear-gradient(rgba(11,15,19,.85), var(--night)); }
 .lp-marquee-track { display: flex; width: max-content; gap: 48px; animation: marquee 48s linear infinite; will-change: transform; }
 .lp-marquee.is-paused .lp-marquee-track { animation-play-state: paused; }
 .lp-marquee span {
@@ -603,36 +584,60 @@ body:not(.is-ready) .hero h1 .intro { opacity: 1; transform: translate3d(0, 108%
 .lp-marquee span:nth-child(3n+1) { color: var(--text-hi); -webkit-text-stroke: 0; }
 @keyframes marquee { to { transform: translate3d(-50%, 0, 0); } }
 
-/* ── 下の案内：夜の色の板。後ろの3D（斜めに傾いたサーキット）がうっすら見える ── */
-.lp-body {
-  background: linear-gradient(180deg, rgba(11,15,19,.9) 0, rgba(11,15,19,.8) 40%, rgba(11,15,19,.94) 100%);
-  color: var(--text-hi); padding-bottom: 24px;
-}
-.lp-section { padding-top: 72px; }
-.lp-title { font-size: clamp(24px, 2.6vw, 34px); letter-spacing: -.01em; }
-.lp-title span { color: #b58cff; }
-.event-card, .lp-card, .lp-flow li {
-  position: relative; background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); border: 1px solid var(--hair);
-  color: var(--text-hi); box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
-  transition: border-color .4s var(--ease-out), transform .6s var(--ease-out), background .4s;
-}
-.event-card:hover, .lp-card:hover, .lp-flow li:hover { border-color: var(--hair-hi); background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.03)); }
-.lp-card:hover { transform: translate3d(0, -4px, 0); }
-.event-date { border-right-color: var(--hair); }
-.event-main p, .event-date span, .lp-card p, .lp-flow li { color: var(--text-lo); }
-.lp-flow b { color: var(--text-hi); }
-.lp-card i { color: #b58cff; }
-.hero-note { color: var(--text-lo); padding-top: 40px; }
-.attribution { color: var(--ink-soft); }
-body[data-step="hero"].landing-scrolled .attribution { color: var(--text-lo); }
+/* ── 下の案内：夜の色の板。透けない（文字の後ろに地図が見えると読みにくい。隠れているあいだは3Dを描かずに済む） ── */
+.lp-body { background: var(--night); color: var(--text-hi); padding: 0 32px 32px; }
+.lp-section { max-width: 1120px; padding: 120px 0 0; }
+.lp-title { display: block; margin: 0 0 10px; font-size: clamp(28px, 3.6vw, 48px); line-height: 1.25; letter-spacing: -.025em; }
+.ph { display: inline-block; }   /* 日本語の見出しを、言葉の途中で折り返さない */
+.lp-lead { margin: 0; max-width: 34em; color: var(--text-lo); }
 
-/* 大きな数字 */
-.lp-stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--hair); }
-.lp-stat { padding: 28px 20px 8px 0; border-right: 1px solid var(--hair); margin-right: 20px; }
-.lp-stat:last-child { border-right: 0; margin-right: 0; }
-.lp-stat b { display: flex; align-items: baseline; gap: 8px; font-family: var(--display); font-weight: 800; font-size: clamp(52px, 7vw, 104px); line-height: .95; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.lp-stat small { font-size: .24em; font-weight: 600; letter-spacing: .14em; color: #b58cff; text-transform: uppercase; }
-.lp-stat > span { display: block; margin-top: 10px; font-size: 13px; color: var(--text-lo); }
+/* 開催の案内：1行 */
+#lp-event { padding-top: 56px; }
+.event-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 40px; padding-bottom: 56px; border-bottom: 1px solid var(--hair); }
+.event-row .event-date {
+  display: block; min-width: 0; margin: 0; padding: 0; border: 0; white-space: nowrap;
+  font-family: var(--display); font-weight: 800; font-size: clamp(52px, 6.4vw, 88px); line-height: .9;
+}
+.event-row .event-date span { font-size: .7em; margin: 0 .12em; color: var(--text-lo); }
+.event-main h2 { margin: 0; font-size: 22px; line-height: 1.4; }
+.event-main p { margin: 2px 0 0; color: var(--text-lo); font-size: 14px; }
+
+/* コースの線。画面に入ったら1周ぶん引く */
+.lp-course-map { display: block; width: 100%; height: auto; margin: 40px 0 28px; overflow: visible; }
+.lp-course-map .edge { fill: none; stroke: rgba(255,255,255,.16); stroke-width: 26; stroke-linejoin: round; }
+.lp-course-map .line { fill: none; stroke: var(--text-hi); stroke-width: 9; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 2.8s var(--ease-io) .2s; }
+.lp-course-map:not(.is-in) .line { stroke-dashoffset: 1; }
+.lp-course-map .stand { fill: rgba(255,255,255,.4); }
+.lp-course-map .stand.is-key { fill: #a06bf0; }
+.lp-course-map text { fill: var(--text-hi); font-family: var(--display); font-weight: 800; font-size: 64px; }
+.lp-stats { display: flex; flex-wrap: wrap; gap: 24px 72px; margin: 0; }
+.lp-stats dt { font-size: 13px; color: var(--text-lo); }
+.lp-stats dd { margin: 0; font-family: var(--display); font-weight: 800; font-size: 52px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.lp-stats small { margin-left: 6px; font-size: .45em; font-weight: 600; color: var(--text-lo); }
+
+/* 席からの眺め */
+.lp-views { display: grid; grid-template-columns: 1.55fr 1fr; grid-template-rows: 1fr 1fr; gap: 16px; margin-top: 36px; }
+.lp-view { position: relative; display: block; padding: 0; border: 0; border-radius: var(--r-large); overflow: hidden; background: var(--night-2); color: #fff; text-align: left; cursor: pointer; }
+.lp-view:nth-child(2) { grid-row: 1 / 3; grid-column: 1; }
+.lp-view img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 1.1s var(--ease-out); }
+.lp-view::after { content: ""; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, rgba(11,15,19,.82)); }
+.lp-view-name, .lp-view-go { position: absolute; z-index: 1; bottom: 16px; font-size: 14px; font-weight: 700; }
+.lp-view-name { left: 20px; display: flex; align-items: baseline; gap: 10px; }
+.lp-view-name b { font-family: var(--display); font-weight: 800; font-size: 40px; line-height: .9; }
+.lp-view-go { right: 20px; text-decoration: underline; text-underline-offset: 4px; }
+@media (hover: hover) { .lp-view:hover img { transform: scale(1.035); } }
+.lp-view:focus-visible { outline-color: #b58cff; }
+
+/* 選び方：順番があるので番号と線でつなぐ */
+.lp-flow { grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 32px; }
+.lp-flow li { padding: 26px 28px 0 0; background: none; border: 0; border-top: 1px solid var(--hair-hi); border-radius: 0; color: var(--text-lo); font-size: 14px; }
+.lp-flow li::before { left: 0; top: -14px; background: var(--purple); }
+.lp-flow b { margin-bottom: 4px; color: var(--text-hi); font-size: 17px; }
+
+.lp-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+.lp-end p { margin: 0; font-size: clamp(32px, 5.2vw, 68px); font-weight: 700; line-height: 1.2; letter-spacing: -.035em; }
+.lp-foot { max-width: 1120px; margin: 96px auto 0; padding-top: 20px; border-top: 1px solid var(--hair); font-size: 12px; color: var(--text-lo); }
+.lp-foot p { margin: 0 0 4px; }
 
 /* 雰囲気の映像（生成素材）。下に「イメージ」と出して、実際の眺めと見分けられるようにする */
 .lp-mood[hidden] { display: none; }
@@ -678,10 +683,26 @@ body[data-step="seat"] .hud-back, body[data-step="seat"] .hud-guide { animation:
 body.is-shot .grain { opacity: .05; }
 
 @media (max-width: 760px) {
-  .lp-section { padding-top: 52px; }
-  .lp-stats { grid-template-columns: 1fr; }
-  .lp-stat { border-right: 0; margin-right: 0; border-bottom: 1px solid var(--hair); padding: 20px 0 16px; }
-  .lp-stat b { font-size: 56px; }
+  .lp-body { padding: 0 20px 24px; }
+  .lp-section { padding-top: 84px; }
+  #lp-event { padding-top: 32px; }
+  .event-row { grid-template-columns: 1fr; gap: 16px; padding-bottom: 40px; }
+  .event-row .btn { justify-self: start; }
+  .lp-course-map { margin: 32px 0 20px; }
+  .lp-course-map .line { stroke-width: 14; }
+  .lp-course-map .edge { stroke-width: 34; }
+  .lp-course-map text { font-size: 110px; }
+  .lp-stats { gap: 18px 36px; }
+  .lp-stats dd { font-size: 42px; }
+  /* 眺めは横に送る（指ではじくと1枚ずつ止まる） */
+  .lp-views { display: flex; gap: 12px; margin: 28px -20px 0; padding: 0 20px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; scrollbar-width: none; }
+  .lp-view-name { flex-direction: column; gap: 4px; }
+  .lp-view { flex: 0 0 84%; aspect-ratio: 4 / 3; scroll-snap-align: start; }
+  .lp-flow { grid-template-columns: 1fr; margin-top: 24px; }
+  .lp-flow li { padding: 0 0 26px 44px; border-top: 0; border-left: 1px solid var(--hair-hi); margin-left: 14px; padding-left: 30px; }
+  .lp-flow li:last-child { border-left-color: transparent; padding-bottom: 0; }
+  .lp-flow li::before { left: -14px; top: -2px; }
+  .lp-foot { margin-top: 72px; }
   .lp-marquee { padding: 12px 0 6px; }
   .lp-marquee-track { gap: 28px; animation-duration: 36s; }
   .hero-tag { display: table; margin: 0 0 6px; }
@@ -692,4 +713,45 @@ body.is-shot .grain { opacity: .05; }
   .lp-marquee-track, .loading-bar i, .hero-scroll::after { animation: none; }
   .hero-inner { transform: none; }
   [data-reveal]:not(.is-in) { opacity: 1; transform: none; }
+}
+
+/* ── スマホの画面：景色を広く、軽く ───────────────── */
+.for-touch { display: none; }
+@media (pointer: coarse) { .for-touch { display: inline; } .for-mouse { display: none; } }
+@media (max-width: 760px) {
+  /* すりガラスは、後ろの3Dが動くたびにぼかし直しになって重い。ほぼ透けない板なので、外しても見た目はほとんど変わらない */
+  .panel, .hud-card, .hud-guide, .btn-glass, body.landing-scrolled[data-step="hero"] .topbar { backdrop-filter: none; }
+  .panel, .hud-card, .hud-guide { background: rgba(248, 248, 245, .97); }
+  body.landing-scrolled[data-step="hero"] .topbar { background: var(--night); }
+  .grain { display: none; }
+
+  /* 上のバー：手順の丸を小さくして、カートまで1行に収める */
+  .topbar { height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0; gap: 8px; }
+  .brand { font-size: 20px; }
+  .steps { padding: 3px; gap: 0; }
+  .steps li { padding: 2px 3px; }
+  .steps li.is-current { padding: 2px 9px 2px 3px; }
+  .steps li.is-current::before { margin-right: 5px; }
+  body[data-step="hero"] .steps { display: none; }
+  .cart-btn { padding: 5px 8px 5px 10px; font-size: 12px; }
+  body:not([data-step="hero"]) .topbar { background: linear-gradient(rgba(248,248,245,.92) 60%, rgba(248,248,245,0)); }
+  .photo-toggle { display: none; }   /* 見比べ用の航空写真は、広い画面だけ */
+  .attribution { display: none; }
+  body[data-step="map"] .attribution { display: block; left: 12px; right: 12px; bottom: calc(46vh + 14px); font-size: 9px; line-height: 1.4; }
+  .panel { bottom: calc(8px + env(safe-area-inset-bottom)); }
+
+  /* 席からの眺め：下のカードを低くして、景色を広く見せる */
+  .hud-back { top: calc(64px + env(safe-area-inset-top)); left: 12px; padding: 7px 14px; font-size: 13px; }
+  .hud-guide { top: calc(64px + env(safe-area-inset-top)); max-height: 46vh; z-index: 1; }
+  .hud-guide.is-collapsed { padding: 0; border: 0; background: none; box-shadow: none; }
+  .hud-guide.is-collapsed .guide-show { background: rgba(248,248,245,.97); }
+  .hud-card { bottom: calc(12px + env(safe-area-inset-bottom)); padding: 12px 14px 10px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 14px; text-align: left; }
+  .hud-place { grid-column: 2; align-self: end; font-size: 12px; line-height: 1.45; }
+  .hud-seat { grid-column: 1; grid-row: 1 / 3; font-size: 32px; white-space: nowrap; }
+  .hud-seat span { font-size: 13px; margin: 0 5px 0 1px; }
+  .hud-seat span:last-child { margin-right: 0; }
+  .hud-meta { grid-column: 2; margin: 0; font-size: 12px; align-self: start; line-height: 1.45; }
+  .hud-actions { grid-column: 1 / 3; display: flex; gap: 8px; margin-top: 10px; }
+  .hud-actions .btn { flex: 1; padding: 11px 10px; font-size: 14px; }
+  .hud-hint { grid-column: 1 / 3; margin: 6px 0 0; text-align: center; }
 }

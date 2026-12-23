@@ -1,6 +1,7 @@
 // 地形：高さの格子から面を作り、白い模型のような質感に等高線を引く
 // 地面の種類（landcover.bin）があれば、森・芝・水・砂・駐車場などを淡い色で塗り分ける
 import * as THREE from "three";
+import { addDetail } from "./detail.js";
 
 // 地面の種類ごとの大まかな色。Blender のモデル（pipeline/model_*.py の COLORS）の芝・低木・水・舗装に近づけて、
 // モデルがある所とない所の境が目立たないようにする（頂点ごとの色なので描く量は増えない。遠くはこれだけで見える）
@@ -54,6 +55,7 @@ export function createTerrain({ scene: data, heights, landcover, surroundings })
       .replace("#include <common>", "#include <common>\nvarying float vWorldY;\nfloat contour(float y, float step){ float f = abs(fract(y/step - 0.5) - 0.5) * step; return 1.0 - smoothstep(0.0, fwidth(y) * 1.2, f); }")
       .replace("#include <color_fragment>", "#include <color_fragment>\nfloat c = max(contour(vWorldY, 2.5) * 0.06, contour(vWorldY, 10.0) * 0.13);\ndiffuseColor.rgb *= 1.0 - c;");
   };
+  if (useCover) addDetail(mat, "grass");   // 芝・土の細かなむら（detail.js）
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;

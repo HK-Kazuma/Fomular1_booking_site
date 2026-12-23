@@ -27,7 +27,7 @@ export function mapPanel(stands, routeSummary = () => null) {
   const sorted = [...stands].sort((a, b) => b.price - a.price);
   return `
     <h2>どのあたりで観ますか</h2>
-    <p class="sub">地図のスタンドをクリックするか、一覧から選んでください。</p>
+    <p class="sub">地図のスタンドか、一覧から選んでください。</p>
     ${dayPicker()}
     <ul class="stand-list">
       ${sorted.map((s) => `<li><button type="button" data-action="pick-stand" data-stand="${esc(s.id)}">

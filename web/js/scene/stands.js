@@ -1,5 +1,6 @@
 // スタンド：エリアごとに、列ごとの段（長さ・高さは実際の形と地面に合わせてある）を積んだ塊を作る
 import * as THREE from "three";
+import { addDetail } from "./detail.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { getSeatSpec } from "../booking/seatGeometry.js";
 import { seatColor, floorColor, isBench, hasRearWall, parapetHeight, hasSideWalls } from "./standStyle.js";
@@ -167,7 +168,7 @@ export function createStands({ stands }) {
   const group = new THREE.Group();
   // 描くのはスタンドごとに1つにまとめた塊（エリアは330ほどあり、1つずつ描くと描く回数が増えて CPU が詰まる）。エリアの色は頂点の色で塗り分ける。
   // meshes はエリアごとの形で、クリックの判定だけに使う（scene に入れない。頂点は塊と同じ配列を分けて使う）
-  const FLOOR = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  const FLOOR = addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), "concrete");
   const meshes = [];
   const painted = new Map();   // meshes の形 → 塊の中の頂点の範囲と、いまの色
   const seatRows = new Map(); // スタンドのID → 座席の列の塊の配列（エリアごとに色・形が違えば、色・形ごとに1つ）
