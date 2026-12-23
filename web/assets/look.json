@@ -41,6 +41,21 @@
     }
   },
 
+  "motion": {
+    "_about": "トップの動き（js/ui/motion.js）。scrollFollow はホイールの慣性（秒。大きいほどゆったり）。tilt はトップを下へ送ったときに背景の3Dを傾ける量：maxPolar は真上からの角度（ラジアン）、zoom は寄る割合。スマホは mobile の値",
+    "scrollFollow": 0.11,
+    "tilt": { "maxPolar": 0.82, "zoom": 0.34 },
+    "mobile": { "maxPolar": 0.6, "zoom": 0.2 }
+  },
+
+  "mood": {
+    "_about": "トップの雰囲気の映像・画像（Higgsfield などの生成素材）。空・遠景・質感・導入の演出だけに使い、席からの眺めや施設・ルートの表示とは混ぜない。null なら出さない。置き場所は assets/mood/（README の「雰囲気の素材」に重さの目安）",
+    "video": null,
+    "poster": null,
+    "mobileVideo": false,
+    "label": "イメージ映像（AI生成）"
+  },
+
   "review": {
     "_about": "見え方の確認（?shots=スタンドのID）。正面・斜め45°・人の目線（1.6m）の3つのカメラ。人形は 1.8m",
     "eyeHeight": 1.6,

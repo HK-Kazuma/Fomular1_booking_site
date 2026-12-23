@@ -41,56 +41,82 @@
     </div>
   </header>
 
-  <!-- トップ（上は現在の鈴鹿サーキットの3Dが背景に見える。下に案内） -->
+  <!-- トップ（上は現在の鈴鹿サーキットの3Dが背景に見える。下へ送ると3Dが斜め上空へ傾き、案内が出てくる。動きは js/ui/motion.js） -->
   <div class="landing" id="landing">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-inner">
-        <p class="hero-event">日本グランプリ 2027　鈴鹿サーキット　4月2日（金）〜4日（日）</p>
-        <h1 id="hero-title">座ってから、<br>席を決める。</h1>
-        <p class="hero-lead">地形とスタンドを地図データから実寸で再現しました。気になる席をクリックすると、その席に座った視点でコースを見渡せます。</p>
-        <div class="hero-actions">
-          <button class="btn btn-primary btn-large" type="button" data-action="start">チケットを購入</button>
-          <button class="btn btn-glass btn-large" type="button" data-action="opening">V2席に座ってみる</button>
+        <p class="hero-event intro" style="--i:0"><span class="hero-tag">JAPANESE GP 2027</span>鈴鹿サーキット　4月2日（金）〜4日（日）</p>
+        <h1 id="hero-title" aria-label="座ってから、席を決める。">
+          <span class="line" aria-hidden="true"><span class="intro" style="--i:1">座ってから、</span></span>
+          <span class="line" aria-hidden="true"><span class="intro" style="--i:2">席を決める。</span></span>
+        </h1>
+        <p class="hero-lead intro" style="--i:3">地形とスタンドを地図データから実寸で再現しました。気になる席をクリックすると、その席に座った視点でコースを見渡せます。</p>
+        <div class="hero-actions intro" style="--i:4">
+          <button class="btn btn-primary btn-large magnetic" type="button" data-action="start"><span>チケットを購入</span></button>
+          <button class="btn btn-glass btn-large magnetic" type="button" data-action="opening"><span>V2席に座ってみる</span></button>
         </div>
       </div>
-      <a class="hero-scroll" href="#lp-event" data-action="scroll-down" aria-label="下へ">SCROLL</a>
+      <a class="hero-scroll intro" style="--i:5" href="#lp-event" data-action="scroll-down" aria-label="下へ">SCROLL</a>
     </section>
+
+    <div class="lp-marquee" aria-hidden="true">
+      <div class="lp-marquee-track">
+        <span>SUZUKA CIRCUIT</span><span>JAPANESE GRAND PRIX 2027</span><span>SIT FIRST, THEN CHOOSE</span><span>130R</span><span>SPOON</span><span>DEGNER</span>
+        <span>SUZUKA CIRCUIT</span><span>JAPANESE GRAND PRIX 2027</span><span>SIT FIRST, THEN CHOOSE</span><span>130R</span><span>SPOON</span><span>DEGNER</span>
+      </div>
+    </div>
 
     <div class="lp-body">
       <section class="lp-section" id="lp-event">
-        <h2 class="lp-title"><span>EVENT</span>開催中のイベント</h2>
-        <article class="event-card">
+        <h2 class="lp-title" data-reveal><span>EVENT</span>開催中のイベント</h2>
+        <article class="event-card" data-reveal>
           <div class="event-date"><b>4/2</b><span>金 – 4/4 日</span></div>
           <div class="event-main">
             <h3>F1 日本グランプリ 2027</h3>
             <p>鈴鹿サーキット（三重県）</p>
           </div>
-          <button class="btn btn-primary" type="button" data-action="start">席を探す</button>
+          <button class="btn btn-primary magnetic" type="button" data-action="start"><span>席を探す</span></button>
         </article>
       </section>
 
       <section class="lp-section">
-        <h2 class="lp-title"><span>FEATURES</span>GRIDVIEWの特長</h2>
-        <div class="lp-cards">
-          <div class="lp-card"><i>01</i><h3>実寸の3Dサーキット</h3><p>国土地理院の標高と地図データから、地形・コース・スタンドを実寸で再現。</p></div>
-          <div class="lp-card"><i>02</i><h3>座った視点で確認</h3><p>席を選ぶと、その席からコースがどう見えるかをそのまま体験できます。</p></div>
-          <div class="lp-card"><i>03</i><h3>席までの道のりも</h3><p>ゲートから席までのルートと、途中のトイレ・売店などを3Dで案内します。</p></div>
+        <div class="lp-stats" data-reveal-group>
+          <div class="lp-stat" data-reveal><b><span data-count="5.807" data-decimals="3">5.807</span><small>km</small></b><span>コース1周（公式）</span></div>
+          <div class="lp-stat" data-reveal><b><span data-count="18">18</span><small>corners</small></b><span>コーナーの数（公式）</span></div>
+          <div class="lp-stat" data-reveal><b><span data-count="0" id="stat-stands">–</span><small>stands</small></b><span>3Dで再現したスタンド</span></div>
         </div>
       </section>
 
       <section class="lp-section">
-        <h2 class="lp-title"><span>HOW TO</span>ご利用の流れ</h2>
-        <ol class="lp-flow">
-          <li><b>チケットを購入</b>「チケットを購入」からスタンド選びへ</li>
-          <li><b>スタンドを選ぶ</b>3Dのサーキット上から気になるスタンドへ</li>
-          <li><b>席を選ぶ</b>エリア・列・席の順に絞り込み</li>
-          <li><b>眺めを確認して予約</b>座った視点を見てカートへ</li>
+        <h2 class="lp-title" data-reveal><span>FEATURES</span>GRIDVIEWの特長</h2>
+        <div class="lp-cards" data-reveal-group>
+          <div class="lp-card" data-reveal><i>01</i><h3>実寸の3Dサーキット</h3><p>国土地理院の標高と地図データから、地形・コース・スタンドを実寸で再現。</p></div>
+          <div class="lp-card" data-reveal><i>02</i><h3>座った視点で確認</h3><p>席を選ぶと、その席からコースがどう見えるかをそのまま体験できます。</p></div>
+          <div class="lp-card" data-reveal><i>03</i><h3>席までの道のりも</h3><p>ゲートから席までのルートと、途中のトイレ・売店などを3Dで案内します。</p></div>
+        </div>
+      </section>
+
+      <!-- 雰囲気の映像（生成素材）。look.json の mood を置いたときだけ出る。席からの眺め・施設・ルートの表示には使わない -->
+      <section class="lp-section lp-mood" hidden>
+        <figure class="lp-mood-frame" data-reveal><figcaption class="lp-mood-cap">イメージ映像（AI生成）</figcaption></figure>
+      </section>
+
+      <section class="lp-section">
+        <h2 class="lp-title" data-reveal><span>HOW TO</span>ご利用の流れ</h2>
+        <ol class="lp-flow" data-reveal-group>
+          <li data-reveal><b>チケットを購入</b>「チケットを購入」からスタンド選びへ</li>
+          <li data-reveal><b>スタンドを選ぶ</b>3Dのサーキット上から気になるスタンドへ</li>
+          <li data-reveal><b>席を選ぶ</b>エリア・列・席の順に絞り込み</li>
+          <li data-reveal><b>眺めを確認して予約</b>座った視点を見てカートへ</li>
         </ol>
       </section>
 
       <p class="hero-note">これはデモサイトです。日程・料金・空席はすべて架空で、実際の購入はできません。</p>
     </div>
   </div>
+
+  <!-- 紙の粒の質感（静止画1枚。動かさない） -->
+  <div class="grain" aria-hidden="true"></div>
 
 
   <!-- 航空写真の下敷き（3Dの形と実物の位置を見比べる） -->
@@ -129,7 +155,13 @@
     © OpenStreetMap contributors / 国土地理院（標高タイル・シームレス空中写真） / Circuit outline: bacinger/f1-circuits
   </footer>
 
-  <div class="loading" id="loading">鈴鹿サーキットを組み立てています…</div>
+  <div class="loading" id="loading" role="status">
+    <div class="loading-inner">
+      <span class="loading-brand">GRIDVIEW</span>
+      <span class="loading-bar" aria-hidden="true"><i></i></span>
+      <span class="loading-text">鈴鹿サーキットを組み立てています…</span>
+    </div>
+  </div>
 
   <script type="module" src="js/main.js"></script>
 </body>
