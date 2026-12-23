@@ -10,6 +10,7 @@ import { createTrack } from "./scene/track.js";
 import { createStands } from "./scene/stands.js";
 import { createSeats } from "./scene/seats.js";
 import { createCars } from "./scene/cars.js";
+import { createDrive } from "./drive/drive.js";
 import { createStructures } from "./scene/structures.js";
 import { createSurroundings } from "./scene/surroundings.js";
 import { createOrthoOverlay } from "./scene/ortho.js";
@@ -88,8 +89,10 @@ world.scene.add(photo.group);
 for (const [id, g] of [...track.proxies, ...surroundings.proxies]) structures.proxies.set(id, g);
 const models = createModels(data, world, structures);
 world.scene.add(models.group);
-createCars(world, track.path);
+const cars = createCars(world, track.path);
 const rig = createRig(world, canvas);
+// 走行モード（マシンを3人称視点で走らせる）。カメラを動かすので、下の「影とAO」より先に登録する
+const drive = createDrive({ world, rig, data, fence: structures.fence, models, cars, onExit: () => goHero() });
 // 開発用：?pick のとき、ルートの点を地面に置ける（ui/pick.js）
 // 席までのルート線（席からの眺めの画面で「ルートを3Dで見る」を押したときだけ出す）
 const routeLine = createRouteLine(world, data.groundHeight);
@@ -111,8 +114,18 @@ const stats = createStats(world);
 
 // 影とAOを「いま見ている場所・距離」に合わせる
 const fwd = new THREE.Vector3();
+const driveFocus = new THREE.Vector3();
 world.onFrame(() => {
   const cam = world.camera;
+  if (drive.active) {
+    // 走っているあいだは、影の範囲をマシンの前方に置き、速いほど描き直す間隔を空ける
+    world.setLookAround(true, 6 + drive.speed * 0.25);
+    world.setHaze(1);
+    world.setShadowFocus(drive.focus(driveFocus, 75), 115);
+    world.setAoScale(60);
+    if (Math.abs(cam.near - 0.3) > 0.01) { cam.near = 0.3; cam.updateProjectionMatrix(); }
+    return;
+  }
   let focus, dist, nearDist, reach;
   const atSeat = !(rig.mode === "orbit" || rig.mode === "drift" || rig.mode === "still" || (rig.mode === "flying" && !rig.toEye));
   world.setLookAround(atSeat);
@@ -240,7 +253,7 @@ function current() {
 
 function paintScene() {
   const { st, stand, section } = current();
-  if (st.step === "map" || st.step === "hero") {
+  if (st.step === "map" || st.step === "hero" || st.step === "drive") {
     stands.paint((u) => (u.standId === hover.standId ? "hover" : "normal"));
     return;
   }
@@ -451,6 +464,7 @@ let viewed = null;
 
 function goHero() {
   closeModal();
+  drive.stop();
   viewed = null;
   store.update({ step: "hero", ticketType: null, standId: null, sectionId: null, row: null, seat: null });
   seats.clear();
@@ -458,6 +472,19 @@ function goHero() {
   labels.showSections(null);
   rig.flyToOrbit({ target: CENTER, radius: TOP_RADIUS, polar: 0.0001, azimuth: 0.35, duration: 1.0 })
     .then(() => rig.setDrift(CENTER, TOP_RADIUS));
+}
+
+// 走行モードへ
+function goDrive() {
+  closeModal();
+  viewed = null;
+  hover.standId = null; hover.sectionId = null; hover.row = null; hover.seat = null;
+  tooltip.hidden = true;
+  store.update({ step: "drive", ticketType: null, standId: null, sectionId: null, row: null, seat: null });
+  seats.clear();
+  stands.hideSeatRows(null);
+  labels.showSections(null);
+  drive.start();
 }
 
 function goMap({ fromHero = false } = {}) {
@@ -796,6 +823,7 @@ document.addEventListener("click", (e) => {
   if (playingShot) return;
   if (a === "home") { e.preventDefault(); goHero(); }
   else if (a === "opening") playOpening();
+  else if (a === "drive") { smooth.reset(); goDrive(); }
   else if (a === "scroll-down") { e.preventDefault(); smooth.to(document.querySelector(el.getAttribute("href"))); }
   else if (a === "start") { smooth.reset(); goMap({ fromHero: true }); }
   else if (a === "pick-stand") { if (store.getState().step === "hero") smooth.reset(); pickStand(el.dataset.stand); }
@@ -889,9 +917,11 @@ world.prepare().then(() => {
     }
     // ?shot=opening：開いたらすぐカメラワークを再生する（発表の録画用）
     const autoShot = new URLSearchParams(location.search).get("shot");
-    if (autoShot && !REVIEWING) setTimeout(() => playOpening(autoShot), 800);
+    // ?drive：開いたらすぐ走行モードにする
+    if (new URLSearchParams(location.search).has("drive") && !REVIEWING) goDrive();
+    else if (autoShot && !REVIEWING) setTimeout(() => playOpening(autoShot), 800);
   });
 });
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { store, rig, data, world, look, photo, models, stats, picker, routeLine, facilityLayer, pickStand, pickArea, pickRow, pickSeat, goMap, playOpening, shotPath };
+window.gridview = { drive, store, rig, data, world, look, photo, models, stats, picker, routeLine, facilityLayer, pickStand, pickArea, pickRow, pickSeat, goMap, playOpening, shotPath };

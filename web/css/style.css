@@ -755,3 +755,64 @@ body.is-shot .grain { opacity: .05; }
   .hud-actions .btn { flex: 1; padding: 11px 10px; font-size: 14px; }
   .hud-hint { grid-column: 1 / 3; margin: 6px 0 0; text-align: center; }
 }
+
+/* ── 走行モード（js/drive/） ───────────────── */
+body[data-step="drive"] .topbar,
+body[data-step="drive"] .photo-toggle,
+body[data-step="drive"] .attribution,
+body[data-step="drive"] .grain,
+body[data-step="drive"] .panel,
+body[data-step="drive"] #labels { display: none; }
+body[data-step="drive"] #stage { cursor: default; }
+.drive-hud { position: fixed; inset: 0; z-index: 8; pointer-events: none; color: #fff; display: none; user-select: none; -webkit-user-select: none; }
+body[data-step="drive"] .drive-hud { display: block; }
+.drive-hud button { pointer-events: auto; }
+.drive-top { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: 16px; display: flex; gap: 8px; }
+.drive-top .btn { padding: 7px 16px; font-size: 13px; color: var(--ink); }
+.drive-top .btn:hover { color: #fff; }
+.drive-times, .drive-speed, .drive-note, .drive-keys { background: rgba(11, 15, 19, .72); border-radius: var(--r-small); }
+.drive-times { position: absolute; top: calc(16px + env(safe-area-inset-top)); right: 16px; margin: 0; padding: 10px 14px; font-variant-numeric: tabular-nums; }
+.drive-times div { display: flex; justify-content: space-between; gap: 20px; align-items: baseline; }
+.drive-times dt { font-size: 12px; opacity: .8; }
+.drive-times dd { margin: 0; font-weight: 700; font-size: 15px; }
+.drive-times .is-now dd { font-size: 24px; line-height: 1.3; }
+.drive-note { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 18px; font-weight: 700; }
+.drive-note:empty { display: none; }
+.drive-map { position: absolute; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 220px; height: 130px; overflow: visible; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .55)); }
+.drive-map path { fill: none; stroke: #fff; stroke-width: 18; stroke-linejoin: round; }
+.drive-map circle { fill: #c9e02a; stroke: #0b0f13; stroke-width: 10; }
+.drive-speed { position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 206px; padding: 8px 16px 14px; text-align: right; font-variant-numeric: tabular-nums; }
+.drive-speed b { font-family: var(--display); font-weight: 800; font-size: 60px; line-height: 1; }
+.drive-speed small { margin-left: 6px; opacity: .8; }
+.drive-gear { position: absolute; left: 16px; top: 14px; font-family: var(--display); font-weight: 800; font-size: 34px; line-height: 1; color: #c9e02a; }
+.drive-rev { display: block; height: 5px; margin-top: 6px; border-radius: 3px; background: rgba(255, 255, 255, .22); overflow: hidden; }
+.drive-rev i { display: block; height: 100%; background: #c9e02a; transform-origin: left; }
+.drive-keys { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); margin: 0; padding: 5px 16px; font-size: 12px; white-space: nowrap; }
+.drive-loading { position: absolute; inset: auto 0 34%; margin: auto; width: fit-content; max-width: 88vw; padding: 12px 24px; border-radius: 999px; background: rgba(11, 15, 19, .82); font-weight: 700; }
+.drive-loading[hidden] { display: none; }
+.drive-pad { position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); left: 16px; gap: 12px; }
+.drive-pad.is-right { left: auto; right: 16px; }
+.drive-pad button {
+  width: 76px; height: 76px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .6); background: rgba(11, 15, 19, .55); color: #fff;
+  font-weight: 700; font-size: 13px; touch-action: none;
+}
+.drive-pad button.is-held { background: rgba(255, 255, 255, .85); color: var(--ink); }
+.drive-pad .is-go { height: 96px; border-color: #c9e02a; }
+.drive-pad .is-brake { align-self: end; }
+@media (pointer: coarse) {
+  .drive-hud .drive-pad { display: flex; }
+  .drive-map { bottom: auto; top: calc(66px + env(safe-area-inset-top)); width: 130px; height: 78px; }
+  .drive-speed { bottom: calc(132px + env(safe-area-inset-bottom)); width: 150px; padding: 6px 12px 10px; }
+  .drive-speed b { font-size: 40px; }
+  .drive-gear { left: 12px; top: 10px; font-size: 26px; }
+}
+/* 縦長のスマホ：速度をタイムの下へ（マシンに重ねない） */
+@media (pointer: coarse) and (orientation: portrait) { .drive-speed { bottom: auto; right: 10px; top: calc(106px + env(safe-area-inset-top)); width: 138px; } }
+@media (max-width: 900px) { .drive-keys { display: none; } }
+@media (max-width: 760px) {
+  .drive-times { top: calc(12px + env(safe-area-inset-top)); right: 10px; padding: 7px 10px; }
+  .drive-times .is-now dd { font-size: 18px; }
+  .drive-times dd { font-size: 13px; }
+  .drive-top { left: 10px; top: calc(12px + env(safe-area-inset-top)); gap: 6px; }
+  .drive-top .btn { padding: 6px 11px; font-size: 12px; }
+}

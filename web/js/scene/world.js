@@ -137,7 +137,7 @@ export function createWorld(canvas, look = resolveLook(null)) {
     let s = need;
     if (camMoving()) {
       if (lookAround) {
-        if (s === lastShadow.s && off < LOOK_SHADOW_STEP) return;
+        if (s === lastShadow.s && off < lookStep) return;
       } else {
         // 飛行中・ズーム中は毎コマ範囲が変わる。前に描いた範囲に収まっていれば、そのまま使う
         if (off + need <= lastShadow.s && lastShadow.s <= need * MOVE_COARSEST) return;
@@ -162,7 +162,7 @@ export function createWorld(canvas, look = resolveLook(null)) {
 
   // カメラが動いているあいだ（止まって MOVE_SETTLE ms たつまで）だけ、影と AO の手間を減らす。lookAround … 席で見回しているか
   const MOVE_SETTLE = 160;
-  let lookAround = false, movedAt = -Infinity, frameTime = 0;
+  let lookAround = false, lookStep = LOOK_SHADOW_STEP, movedAt = -Infinity, frameTime = 0;
   const camMoving = () => frameTime - movedAt < MOVE_SETTLE;
   setShadowFocus(new THREE.Vector3(), 1500);
 
@@ -481,7 +481,8 @@ export function createWorld(canvas, look = resolveLook(null)) {
     compile,                                     // 後から足す物のシェーダーを裏で組み立てる（Promise）
     invalidate: () => { forceShadow = forceAo = true; },   // 形が変わった（屋根を外した等）：影とAOを描き直す
     setViewShift: (x, y = 0) => { shift.target = x; shift.targetY = y; },
-    setLookAround: (on) => { lookAround = on; },  // 席で見回しているか（影を描き直す条件が変わる）
+    // 席で見回しているか（影を描き直す条件が変わる）。step … 範囲の中心がこの距離(m)動くまで影を描き直さない
+    setLookAround: (on, step = LOOK_SHADOW_STEP) => { lookAround = on; lookStep = step; },
     // 3Dが案内の板で全部隠れたら描くのを止める（トップを下へ送って読んでいるあいだの電池と熱）
     setCovered: (on) => { if (covered === on) return; covered = on; if (!on) wake(); },
     get pixelRatio() { return renderer.getPixelRatio(); },
