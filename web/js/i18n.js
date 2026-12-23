@@ -19,6 +19,7 @@ const EN = {
   "hero-lead": "Terrain and grandstands are rebuilt at true scale from map data. Click any seat to look out over the track from where you would sit.",
   "buy": "Buy tickets",
   "try-v2": "Try sitting in V2",
+  "drive": "Drive the circuit",
   // イベント
   "lp-event-h": "<span>EVENT</span>Current event",
   "event-date": "Fri – 4/4 Sun",
@@ -64,6 +65,7 @@ const TARGETS = [
   ["hero-title", "#hero-title"],
   ["hero-lead", ".hero-lead"],
   ["buy", ".hero-actions .btn-primary"],
+  ["drive", '.hero-actions [data-action="drive"]'],
   ["try-v2", ".hero-actions .btn-glass"],
   ["lp-event-h", "#lp-event .lp-title"],
   ["event-date", ".event-date span"],

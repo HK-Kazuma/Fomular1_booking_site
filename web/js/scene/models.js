@@ -146,6 +146,12 @@ export function createModels(data, world, structures) {
 
   return {
     group,
+    // 全部のモデルを先に読む（走行モード用。走っている途中で読むと引っかかるため）。1つずつ順に
+    async preload() {
+      for (const e of entries) {
+        if (e.state === "idle") await load(e);
+      }
+    },
     hideRoof(standId) {
       hiddenFor = standId;
       for (const e of entries) applyHide(e);
