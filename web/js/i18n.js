@@ -20,25 +20,30 @@ const EN = {
   "buy": "Buy tickets",
   "try-v2": "Try sitting in V2",
   // イベント
-  "lp-event-h": "<span>EVENT</span>Current event",
-  "event-date": "Fri – 4/4 Sun",
+  "event-aria": "April 2 to 4",
   "event-name": "F1 Japanese Grand Prix 2027",
-  "event-place": "Suzuka Circuit (Mie, Japan)",
-  "find-seat": "Find a seat",
-  // 特長
-  "lp-feat-h": "<span>FEATURES</span>Why GRIDVIEW",
-  "f1-t": "A true-scale 3D circuit",
-  "f1-p": "Terrain, track and grandstands rebuilt at real size from GSI elevation data and map data.",
-  "f2-t": "See it from the seat",
-  "f2-p": "Pick a seat and experience exactly how the track looks from there.",
-  "f3-t": "The way to your seat, too",
-  "f3-p": "A 3D guide from the gate to your seat, with restrooms, shops and more along the way.",
-  // 流れ
-  "lp-how-h": "<span>HOW TO</span>How it works",
-  "flow1": "<b>Buy tickets</b>Start choosing a grandstand with “Buy tickets”",
-  "flow2": "<b>Choose a grandstand</b>Pick a stand you like on the 3D circuit",
-  "flow3": "<b>Choose a seat</b>Narrow down by area, row, then seat",
-  "flow4": "<b>Check the view and book</b>See the view from your seat, then add it to your cart",
+  "event-place": "Suzuka Circuit (Mie, Japan)　Friday to Sunday",
+  "find-seat": "<span>Find a seat</span>",
+  // コース
+  "course-h": "Built to scale from map data.",
+  "course-p": "This line and the stand markers are drawn from the same data as the 3D circuit.",
+  "stat-lap": "Lap length (official)",
+  "stat-corners": "Corners (official)",
+  "stat-stands": "Stands rebuilt in 3D",
+  // 席からの眺め
+  "views-h": '<span class="ph">Change your seat,</span> <span class="ph">change the view.</span>',
+  "views-p": "Each one is the screen you get when you sit there in this site's 3D.",
+  "v2-name": "<b>V2</b>Main straight",
+  "b2-name": "<b>B2</b>Turn 2",
+  "c-name": "<b>C</b>Turn 2",
+  "view-go": "Go to this stand",
+  // 選び方
+  "flow-h": "How to choose",
+  "flow1": "<b>Pick a stand</b>Start from the 3D map, seen from above.",
+  "flow2": "<b>Pick a seat</b>Move in by area, then row, then seat.",
+  "flow3": "<b>Sit and check</b>Look over the track from the eye height of that seat.",
+  "flow4": "<b>See the way, then book</b>Check the route from the gate and where the restrooms are.",
+  "end": '<span class="ph">Sit first.</span> <span class="ph">Then choose.</span>',
   "note": "This is a demo site. Dates, prices and availability are all fictional, and no real purchase can be made.",
   // そのほか
   "loading": "Building Suzuka Circuit…",
@@ -53,7 +58,7 @@ const EN = {
 // [キー, 選び方, 属性] 属性が無ければ中身（innerHTML）を差し替える
 const TARGETS = [
   ["nav-event", '.lp-nav a[href="#lp-event"][data-action="scroll-down"]'],
-  ["nav-circuit", '.lp-nav a[data-action="start"]'],
+  ["nav-circuit", '.lp-nav a[href="#lp-course"]'],
   ["step-map", '.steps li[data-for="map"]'],
   ["step-area", '.steps li[data-for="area"]'],
   ["step-stand", '.steps li[data-for="stand"]'],
@@ -65,20 +70,30 @@ const TARGETS = [
   ["hero-lead", ".hero-lead"],
   ["buy", ".hero-actions .btn-primary"],
   ["try-v2", ".hero-actions .btn-glass"],
-  ["lp-event-h", "#lp-event .lp-title"],
-  ["event-date", ".event-date span"],
-  ["event-name", ".event-main h3"],
+  ["event-aria", "#lp-event .event-date", "aria-label"],
+  ["event-name", "#lp-event-title"],
   ["event-place", ".event-main p"],
-  ["find-seat", ".event-card .btn"],
-  ["lp-feat-h", ".lp-cards", "prev"],
-  ["f1-t", ".lp-card:nth-child(1) h3"], ["f1-p", ".lp-card:nth-child(1) p"],
-  ["f2-t", ".lp-card:nth-child(2) h3"], ["f2-p", ".lp-card:nth-child(2) p"],
-  ["f3-t", ".lp-card:nth-child(3) h3"], ["f3-p", ".lp-card:nth-child(3) p"],
-  ["lp-how-h", ".lp-flow", "prev"],
+  ["find-seat", ".event-row .btn"],
+  ["course-h", "#lp-course-title"],
+  ["course-p", "#lp-course .lp-lead"],
+  ["stat-lap", ".lp-stats div:nth-child(1) dt"],
+  ["stat-corners", ".lp-stats div:nth-child(2) dt"],
+  ["stat-stands", ".lp-stats div:nth-child(3) dt"],
+  ["views-h", "#lp-views-title"],
+  ["views-p", "#lp-views-title + .lp-lead"],
+  ["v2-name", '.lp-view[data-stand="V2"] .lp-view-name'],
+  ["b2-name", '.lp-view[data-stand="B2"] .lp-view-name'],
+  ["c-name", '.lp-view[data-stand="C"] .lp-view-name'],
+  ["view-go", '.lp-view[data-stand="V2"] .lp-view-go'],
+  ["view-go", '.lp-view[data-stand="B2"] .lp-view-go'],
+  ["view-go", '.lp-view[data-stand="C"] .lp-view-go'],
+  ["flow-h", "#lp-flow-title"],
   ["flow1", ".lp-flow li:nth-child(1)"], ["flow2", ".lp-flow li:nth-child(2)"],
   ["flow3", ".lp-flow li:nth-child(3)"], ["flow4", ".lp-flow li:nth-child(4)"],
-  ["note", ".hero-note"],
-  ["loading", "#loading"],
+  ["end", ".lp-end p"],
+  ["buy", ".lp-end .btn"],
+  ["note", ".lp-foot p:first-child"],
+  ["loading", ".loading-text"],
   ["aria-cart", ".cart-btn", "aria-label"],
   ["aria-scroll", ".hero-scroll", "aria-label"],
   ["aria-nav", ".lp-nav", "aria-label"],
@@ -86,11 +101,8 @@ const TARGETS = [
   ["aria-canvas", "#stage", "aria-label"],
 ];
 
-const found = TARGETS.map(([key, sel, mode]) => {
-  let el = document.querySelector(sel);
-  if (mode === "prev") el = el?.previousElementSibling;   // 見出しは対象の一つ前にある
-  return { key, el, attr: mode && mode !== "prev" ? mode : null };
-}).filter((t) => t.el);
+const found = TARGETS.map(([key, sel, attr = null]) => ({ key, el: document.querySelector(sel), attr }))
+  .filter((t) => t.el || console.warn(`i18n：${t.key} の差し替え先が見つかりません（index.html を変えたら TARGETS も直す）`));
 
 // 元の（日本語の）文言を覚えておく
 for (const t of found) t.ja = t.attr ? t.el.getAttribute(t.attr) : t.el.innerHTML;
