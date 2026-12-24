@@ -35,9 +35,13 @@ python serve.py
 - 大きさ：マシンもコースも実寸（全長5.48m・幅2.00m・軸距3.60m。コースは1周5.80km）
 - 表示：速度・ギア・今の周／前の周／ベスト（ベストはこのブラウザに保存）・コース図。スタートラインを越えると計測が始まる
 - 実装は `web/js/drive/`：`drive.js`（全体・カメラ・計測）、`physics.js`（車の動き。数値は `SPEC`・`GRIP`・`SURFACE`）、`ground.js`（路面の高さ・壁）、`carModel.js`（形と影）、`input.js`（操作）
-- マシン：`cd pipeline && python model_f1_car.py`（`--render` で確認用の絵を `cache/f1_car/` に出す）→ `web/assets/models/f1-car.glb`。塗装と文字は `car_livery.py`（スポンサー名は架空。`NAMES` を変えて作り直す）
+- マシン：`cd pipeline && python model_f1_car.py`（`--render` で確認用の絵を `cache/f1_car/` に出す）→ `web/assets/models/f1-car.glb` と、席から見える周回中の車に使う軽い形 `f1-car-low.glb`。Blender か `pip install bpy` と、Node.js（glb を軽くする gltf-transform）が要る。塗装と文字は `car_livery.py`（スポンサー名は架空。`NAMES` を変えて作り直す。文字は Windows の字体で描き、ほかの環境では前に描いた `car_livery_base.jpg` を使う）
+- 周回中の車の色：`web/js/scene/cars.js` の `colors`（車体の色・差し色）。形と画像は6台で共通
+- 近くの木・建物の窓：カメラから90mまでの木だけ細かい形にする（`web/js/scene/surroundings.js` の `NEAR_REACH`・`NEAR_MAX`）。OSM の建物の窓は壁の座標から描く模様で、実物の窓の位置ではない（`structures.js` の `houseMaterial`）。どちらも `?detail=0` で消える
 - 壁：`cd pipeline && python drive_walls.py` → `web/assets/drive.json`。モデルや壁のデータを作り直したら、これも作り直す
 - 走行中は、ぶつかる判定の無い自動の車を隠す
+- ピットレーン：最終シケインの先で右へ寄ると入れる。制限速度の線から出口の線までは、自動で 100km/h までに抑える（`pitLayout.js` の `PIT_LIMIT_KMH`）。停止位置で止まれ、R を押すとレーンの中央に戻る。出口の線の先は制限なしでコースに合流する
+- ピットの見た目：`web/js/scene/pit.js`（停止位置の黄色い線・ガントリー・機材・看板）。寸法とチームの名前・色・停止位置は `web/js/scene/pitLayout.js` で決め、見た目と走行の判定の両方で使う。チーム名は架空で、線や機材の寸法は写真からの推定。小さな物はカメラが 700m より近いときだけ描く
 
 ## 画面の流れ
 

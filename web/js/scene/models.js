@@ -24,13 +24,14 @@
 import * as THREE from "three";
 import { addDetailByName, detailOn } from "./detail.js";
 
+const GLASS = new THREE.Color(0.2, 0.26, 0.31);
 const BASE = "assets/models/";
 const PREFETCH = 1.5;     // near のこの倍の距離まで近づいたら読み始める
 const HYSTERESIS = 1.05;  // 境目でモデルと箱が行ったり来たりしないように
 
 // glTF の読み込み部品（約200KB）は、モデルを初めて読むときに読む（モデルが無ければ読まない）
 let loader = null;
-function gltfLoader(renderer) {
+export function gltfLoader(renderer) {
   loader ??= (async () => {
     const [{ GLTFLoader }, { KTX2Loader }, { MeshoptDecoder }] = await Promise.all([
       import("three/addons/loaders/GLTFLoader.js"),
@@ -74,6 +75,10 @@ export function createModels(data, world, structures) {
       o.receiveShadow = true;
       for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
         addDetailByName(mat);   // 芝・舗装・砂などの細かなむら
+        if (/^(glass|win)$/.test(mat.name) && detailOn()) {   // 窓に空が映るように（濃い色のままだと、青い板に見える）
+          mat.metalness = 0.75; mat.roughness = 0.08;
+          if (!mat.map) mat.color.lerp(GLASS, 0.6);
+        }
         if (mat.name === "water" && detailOn()) mat.roughness = 0.16;   // 池に空が映るように
         for (const v of Object.values(mat)) if (v?.isTexture) v.anisotropy = aniso;
       }

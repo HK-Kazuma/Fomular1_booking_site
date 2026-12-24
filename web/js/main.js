@@ -10,6 +10,7 @@ import { createTrack } from "./scene/track.js";
 import { createStands } from "./scene/stands.js";
 import { createSeats } from "./scene/seats.js";
 import { createCars } from "./scene/cars.js";
+import { createPitLane } from "./scene/pit.js";
 import { createDrive } from "./drive/drive.js";
 import { createStructures } from "./scene/structures.js";
 import { createSurroundings } from "./scene/surroundings.js";
@@ -80,15 +81,18 @@ world.scene.add(stands.group);
 const seats = createSeats(world);
 const structures = createStructures(data, track.path);
 world.scene.add(structures.group);
-const surroundings = createSurroundings(data);
+const surroundings = createSurroundings(data, { small: look.qualityName === "mobile" });
 world.scene.add(surroundings.group);
 world.onFrame((dt) => surroundings.update(dt));
+world.onFrame(() => { if (surroundings.near(world.camera.position) && !drive.active) world.invalidate(); });   // 走行中は、影も陰もどのみち描き直している
 const photo = createOrthoOverlay(data, world);
 world.scene.add(photo.group);
 // モデルに差し替える縁石（replacesKerbs）と道路（replacesFence の内側）も、建物・金網と同じように出し入れする
 for (const [id, g] of [...track.proxies, ...surroundings.proxies]) structures.proxies.set(id, g);
 const models = createModels(data, world, structures);
 world.scene.add(models.group);
+const pitLane = createPitLane(data, world);
+world.scene.add(pitLane.group);
 const cars = createCars(world, track.path);
 const rig = createRig(world, canvas);
 // 走行モード（マシンを3人称視点で走らせる）。カメラを動かすので、下の「影とAO」より先に登録する
@@ -924,4 +928,4 @@ world.prepare().then(() => {
 });
 
 // 動作確認用（ブラウザのコンソールから触れるように）
-window.gridview = { drive, store, rig, data, world, look, photo, models, stats, picker, routeLine, facilityLayer, pickStand, pickArea, pickRow, pickSeat, goMap, playOpening, shotPath };
+window.gridview = { surroundings, drive, store, rig, data, world, look, photo, models, stats, picker, routeLine, facilityLayer, pickStand, pickArea, pickRow, pickSeat, goMap, playOpening, shotPath };

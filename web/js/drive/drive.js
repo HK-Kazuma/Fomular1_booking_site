@@ -6,17 +6,18 @@ import { createCarState, stepCar, gearOf } from "./physics.js";
 import { loadCar } from "./carModel.js";
 import { createInput } from "./input.js";
 import { START_LINE } from "../scene/layout.js";
+import { PIT_LIMIT_KMH } from "../scene/pitLayout.js";
 import { getLang } from "../i18n.js";
 
 const BEST_KEY = "gridview-drive-best";
 const CAM = { back: 6.4, up: 2.15, ahead: 7, lookUp: 0.75, fov: 50, fovFast: 66 };   // マシンの後ろ・上(m)、見る点、縦の画角
 const TEXT = {
-  ja: { loading: "マシンとコースを準備しています…", failed: "マシンを読み込めませんでした。もう一度お試しください。", lap: "今の周", last: "前の周", best: "ベスト", off: "コース外", wrong: "逆走しています", reset: "コースに戻す", exit: "走行を終える", keys: "↑ アクセル　↓ ブレーキ　← → ハンドル　R コースに戻す　Esc 終わる", newBest: "ベスト更新", left: "左へ", right: "右へ", throttle: "アクセル", brake: "ブレーキ" },
-  en: { loading: "Getting the car and track ready…", failed: "The car could not be loaded. Please try again.", lap: "Lap", last: "Last", best: "Best", off: "Off track", wrong: "Wrong way", reset: "Back to track", exit: "Stop driving", keys: "↑ Throttle　↓ Brake　← → Steer　R Back to track　Esc Exit", newBest: "New best", left: "Left", right: "Right", throttle: "Throttle", brake: "Brake" },
+  ja: { loading: "マシンとコースを準備しています…", failed: "マシンを読み込めませんでした。もう一度お試しください。", lap: "今の周", last: "前の周", best: "ベスト", off: "コース外", pit: "ピットレーン", pitLimit: `制限 ${PIT_LIMIT_KMH} km/h`, pitAhead: "ピット入口は右", wrong: "逆走しています", reset: "コースに戻す", exit: "走行を終える", keys: "↑ アクセル　↓ ブレーキ　← → ハンドル　R コースに戻す　Esc 終わる", newBest: "ベスト更新", left: "左へ", right: "右へ", throttle: "アクセル", brake: "ブレーキ" },
+  en: { loading: "Getting the car and track ready…", failed: "The car could not be loaded. Please try again.", lap: "Lap", last: "Last", best: "Best", off: "Off track", pit: "Pit lane", pitLimit: `Limit ${PIT_LIMIT_KMH} km/h`, pitAhead: "Pit entry on the right", wrong: "Wrong way", reset: "Back to track", exit: "Stop driving", keys: "↑ Throttle　↓ Brake　← → Steer　R Back to track　Esc Exit", newBest: "New best", left: "Left", right: "Right", throttle: "Throttle", brake: "Brake" },
 };
 const clock = (t) => (t == null ? "–:––.–––" : `${Math.floor(t / 60)}:${(t % 60).toFixed(3).padStart(6, "0")}`);
 
-function buildHud(points) {
+function buildHud(points, pit) {
   const el = document.createElement("section");
   el.className = "drive-hud";
   el.innerHTML = `
@@ -26,7 +27,8 @@ function buildHud(points) {
     </div>
     <dl class="drive-times"><div class="is-now"><dt data-t="lap"></dt><dd data-v="lap"></dd></div><div><dt data-t="last"></dt><dd data-v="last"></dd></div><div><dt data-t="best"></dt><dd data-v="best"></dd></div></dl>
     <p class="drive-note" role="status"></p>
-    <svg class="drive-map" aria-hidden="true"><path/><circle/></svg>
+    <p class="drive-pit" role="status" hidden><b data-t="pit"></b><span data-t="pitLimit"></span></p>
+    <svg class="drive-map" aria-hidden="true"><path class="is-pit"/><path/><circle/></svg>
     <div class="drive-speed"><span class="drive-gear"></span><b></b><small>km/h</small><i class="drive-rev"><i></i></i></div>
     <p class="drive-keys for-mouse"></p>
     <div class="drive-pad for-touch"><button type="button" data-hold="left">◀</button><button type="button" data-hold="right">▶</button></div>
@@ -37,15 +39,16 @@ function buildHud(points) {
   const pad = 60, x0 = Math.min(...xs) - pad, z0 = Math.min(...zs) - pad;
   const map = el.querySelector(".drive-map");
   map.setAttribute("viewBox", [x0, z0, Math.max(...xs) + pad - x0, Math.max(...zs) + pad - z0].map(Math.round).join(" "));
-  map.querySelector("path").setAttribute("d", `M${points.filter((_, i) => i % 3 === 0).map((p) => `${p[0].toFixed(0)} ${p[2].toFixed(0)}`).join("L")}Z`);
+  if (pit.length) map.querySelector("path").setAttribute("d", `M${pit.filter((_, i) => i % 3 === 0).map((p) => `${p[0].toFixed(0)} ${p[2].toFixed(0)}`).join("L")}`);
+  map.querySelector("path:not(.is-pit)").setAttribute("d", `M${points.filter((_, i) => i % 3 === 0).map((p) => `${p[0].toFixed(0)} ${p[2].toFixed(0)}`).join("L")}Z`);
   map.querySelector("circle").setAttribute("r", 30);
   return el;
 }
 
 export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
-  const hud = buildHud(data.scene.track.points);
+  const hud = buildHud(data.scene.track.points, data.scene.pit?.points ?? []);
   const $ = (q) => hud.querySelector(q);
-  const ui = { lap: $('[data-v="lap"]'), last: $('[data-v="last"]'), best: $('[data-v="best"]'), note: $(".drive-note"), dot: $(".drive-map circle"), speed: $(".drive-speed b"), gear: $(".drive-gear"), rev: $(".drive-rev i"), loading: $(".drive-loading") };
+  const ui = { lap: $('[data-v="lap"]'), last: $('[data-v="last"]'), best: $('[data-v="best"]'), note: $(".drive-note"), pit: $(".drive-pit"), pitLimit: $(".drive-pit span"), dot: $(".drive-map circle"), speed: $(".drive-speed b"), gear: $(".drive-gear"), rev: $(".drive-rev i"), loading: $(".drive-loading") };
   const input = createInput(hud, { onReset: () => reset(), onExit: () => onExit() });
   $('[data-drive="exit"]').addEventListener("click", () => onExit());
   $('[data-drive="reset"]').addEventListener("click", (e) => { e.currentTarget.blur(); reset(); });
@@ -99,9 +102,31 @@ export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
     cam.y = NaN;
   }
 
+  // ピットレーンの道のり s の所に置く（out … レーンの中心から、ガレージの方へのずれ）
+  function placeInPit(s, out = 0) {
+    const f = ground.pit.at(s), index = ground.locate(f.x, f.z).index;
+    Object.assign(state, createCarState(), { x: f.x + f.ox * out, z: f.z + f.oz * out, heading: Math.atan2(f.tx, f.tz) });
+    state.where = ground.locate(state.x, state.z, index);
+    state.where.inPit = true;
+    lap.prevS = state.where.s;
+    gear = 1;
+    cam.yaw = state.heading;
+    cam.y = NaN;
+  }
+
+  // ピット入口の手前（コース側にいるとき）か
+  function pitAhead() {
+    const p = ground.pit, w = state.where;
+    if (!p || w.inPit) return false;
+    const n = ground.points.length, d = (((p.near[p.apart.indexOf(true)] - w.index) % n) + n) % n;
+    return d > 2 && d < 60;      // 点は 4m おき
+  }
+
   function reset() {
     if (!active || !ready) return;
-    placeAt(state.where.s);   // 周の計測は続ける（戻した分のタイムは失う）
+    const w = state.where;
+    if (w.inPit) return placeInPit(w.pit.s);
+    placeAt(w.s);   // 周の計測は続ける（戻した分のタイムは失う）
   }
 
   async function start() {
@@ -222,7 +247,9 @@ export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
     put(ui.last, "last", clock(lap.last));
     put(ui.best, "best", clock(lap.best));
     const along = state.vx * state.where.tx + state.vz * state.where.tz;
-    const note = along < -4 ? text.wrong : performance.now() < lap.noteUntil ? lap.note : state.surface === "grass" ? text.off : "";
+    const note = along < -4 ? text.wrong : performance.now() < lap.noteUntil ? lap.note : state.surface === "grass" ? text.off : pitAhead() ? text.pitAhead : "";
+    ui.pit.hidden = !state.where.inPit;
+    ui.pitLimit.hidden = !state.limited;      // 出口の線を越えたら制限は終わり
     put(ui.note, "note", note);
     ui.dot.setAttribute("cx", state.x.toFixed(0));
     ui.dot.setAttribute("cy", state.z.toFixed(0));
@@ -248,6 +275,6 @@ export function createDrive({ world, rig, data, fence, models, cars, onExit }) {
     // 影の範囲の中心：マシンの前方
     focus(out, ahead) { return out.set(state.x + Math.sin(cam.yaw) * ahead, cam.y, state.z + Math.cos(cam.yaw) * ahead); },
     setPilot(fn) { pilot = fn; },
-    placeAt,
+    placeAt, placeInPit,
   };
 }

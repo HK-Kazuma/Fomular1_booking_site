@@ -8,6 +8,7 @@
 REGIONS は「面の名前 → 画像の中の四角と、その四角が表す s・y・z の範囲」。model_f1_car.py が UV を決めるのに使う。
 """
 import math
+from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -264,15 +265,124 @@ def wheel(p):
     disc(0.024, "#b9bcc0")
 
 
-def paint(path):
+# ── 塗装の上に重ねる細部（文字を使わないので、どの環境でも同じに描ける） ──
+SEAM, BOLT = (4, 8, 10, 150), (190, 200, 200, 120)
+WEAVE_PX = 128         # 炭素繊維の織り目の画像の大きさ（繰り返して貼る）
+
+
+def details():
+    """外板の継ぎ目・点検口・留め具・タイヤの横の刻印。透明な画像に描いて返す（OUT_SIZE に縮めてから重ねる）"""
     p = Painter()
-    side(p, "left")
-    side(p, "right")
-    top(p)
-    wings(p)
-    wheel(p)
-    p.fill("carbon", CARBON)
-    p.img.resize((OUT_SIZE, OUT_SIZE), Image.LANCZOS).save(path, quality=90)
+    p.img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    p.d = ImageDraw.Draw(p.img)
+
+    def seam(region, pts, bolts=0):
+        p.line(region, pts, 0.0042, SEAM)
+        for (a0, b0), (a1, b1) in zip(pts, pts[1:]):
+            n = int(math.hypot(a1 - a0, b1 - b0) / bolts) if bolts else 0
+            for k in range(n):
+                t = (k + 0.5) / n
+                x, y = p.px(region, a0 + (a1 - a0) * t, b0 + (b1 - b0) * t)
+                p.d.ellipse([x - 4, y - 4 - 9, x + 4, y + 4 - 9], fill=BOLT)
+
+    for r in ("left", "right"):
+        seam(r, [(-0.83, 0.16), (-0.80, 0.47)], 0.07)                              # 鼻先と車体の合わせ目
+        seam(r, [(0.62, 0.64), (0.66, 0.46), (0.72, 0.20)])
+        seam(r, [(1.66, 0.70), (2.02, 0.665), (2.60, 0.640), (3.05, 0.585), (3.40, 0.50)], 0.16)   # エンジンの覆いの下の縁
+        seam(r, [(2.08, 0.92), (2.10, 0.78), (2.06, 0.668)])
+        seam(r, [(2.47, 0.52), (2.45, 0.34), (2.40, 0.20)], 0.08)                    # 張り出しの後ろの合わせ目
+        seam(r, [(0.04, 0.50), (0.16, 0.50), (0.16, 0.575), (0.04, 0.575), (0.04, 0.50)])            # 点検口
+        seam(r, [(2.86, 0.33), (3.02, 0.33), (3.02, 0.40), (2.86, 0.40), (2.86, 0.33)])
+    seam("top", [(-0.80, -0.12), (-0.80, 0.12)], 0.05)
+    seam("top", [(0.10, -0.16), (0.10, 0.16)], 0.06)
+    seam("top", [(0.66, -0.24), (0.70, 0), (0.66, 0.24)])
+    for sg in (1, -1):
+        seam("top", [(1.02, sg * 0.40), (1.40, sg * 0.42), (1.78, sg * 0.40)], 0.12)
+        seam("top", [(2.10, sg * 0.10), (2.60, sg * 0.055), (3.40, sg * 0.03)], 0.18)
+    # タイヤの横：細い輪の刻みと、カバーの縁の留め具
+    cx, cy = p.px("wheel", 0, 0)
+    ppm = REGIONS["wheel"]["ppm"]
+    for rad, a in ((0.344, 70), (0.283, 60), (0.262, 50), (0.250, 90)):
+        q = rad * ppm
+        p.d.ellipse([cx - q, cy - q, cx + q, cy + q], outline=(120, 124, 128, a), width=2)
+    for k in range(16):
+        a = math.radians(k * 22.5 + 11.25)
+        x, y = cx + math.cos(a) * 0.224 * ppm, cy + math.sin(a) * 0.224 * ppm
+        p.d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=(150, 154, 158, 170))
+    return p.img.resize((OUT_SIZE, OUT_SIZE), Image.LANCZOS)
+
+
+def weave(path):
+    """炭素繊維の綾織り（2目ごとに1目ずれる斜めの筋）。1枚で 8×8 目"""
+    n, c = 8, WEAVE_PX // 8
+    img = Image.new("RGB", (WEAVE_PX, WEAVE_PX))
+    px = img.load()
+    for y in range(WEAVE_PX):
+        for x in range(WEAVE_PX):
+            i, j = x // c, y // c
+            warp = (i + j) % 4 < 2                                   # 縦の糸が上か、横の糸が上か
+            t = ((x if warp else y) % c + 0.5) / c                   # 糸の丸み
+            v = (40 if warp else 25) + 9 * math.sin(math.pi * t)
+            px[x, y] = (int(v * 0.94), int(v), int(v * 1.07))
+    img.save(path)
+    return path
+
+
+# ── 遠くを走る車（f1-car-low.glb）の塗り分け：R＝車体の色、G＝差し色、B＝そのほかの明るさ ──
+# 色は web/js/scene/cars.js が車ごとに掛ける。塗装の画像の下の空いた所に、画像の無い材質の色見本を並べる
+MASK_SIZE = 1024
+SWATCHES = {"tyre": (0, 0, 40), "carbon": (0, 0, 36), "gloss": (0, 0, 30), "dark": (0, 0, 14), "grey": (0, 0, 140), "chrome": (0, 0, 190), "steel": (0, 0, 110),
+            "lime": (0, 255, 0), "light": (0, 0, 60), "helmet": (0, 0, 235), "helmet_band": (0, 255, 0), "visor": (0, 0, 12), "suit": (150, 0, 0)}
+
+
+def swatch_uv(name):
+    k = list(SWATCHES).index(name)
+    return (760 + (k % 8) * 190 + 80) / SIZE, 1 - (3560 + (k // 8) * 190 + 80) / SIZE
+
+
+def mask(livery, path):
+    import numpy as np
+    img = Image.open(livery).convert("RGB")
+    d = ImageDraw.Draw(img)
+    k = OUT_SIZE / SIZE
+    for r in ("flap", "flapb"):                                      # 後ろの翼の緑と青は、車体の色にする
+        q = REGIONS[r]
+        a = np.asarray(img).copy()
+        y0, y1, x0, x1 = (int(v * k) for v in (q["y"], q["y"] + q["h"], q["x"], q["x"] + q["w"]))
+        box = a[y0:y1, x0:x1]
+        colored = (box.max(2).astype(int) - box.min(2)) > 70
+        box[colored] = [int(GREEN[i:i + 2], 16) for i in (1, 3, 5)]
+        img = Image.fromarray(a)
+    a = np.asarray(img).astype(float) / 255
+    basis = np.array([[int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)] for c in (GREEN, LIME, WHITE)])
+    w = np.clip(a.reshape(-1, 3) @ np.linalg.inv(basis), 0, 1).reshape(a.shape)
+    out = Image.fromarray((w * 255).round().astype("uint8"))
+    d = ImageDraw.Draw(out)
+    for n, c in SWATCHES.items():
+        u, v = swatch_uv(n)
+        x, y = u * OUT_SIZE, (1 - v) * OUT_SIZE
+        d.rectangle([x - 40, y - 40, x + 40, y + 40], fill=c)
+    out.resize((MASK_SIZE, MASK_SIZE), Image.LANCZOS).save(path)
+    return path
+
+
+BASE = Path(__file__).resolve().parent / "car_livery_base.jpg"
+
+
+def paint(path):
+    """塗装の画像。文字は Windows の字体で描く。字体の無い環境では、前に描いた下地（car_livery_base.jpg）を使う"""
+    if Path(F + "bahnschrift.ttf").exists():
+        p = Painter()
+        side(p, "left")
+        side(p, "right")
+        top(p)
+        wings(p)
+        wheel(p)
+        p.fill("carbon", CARBON)
+        p.img.resize((OUT_SIZE, OUT_SIZE), Image.LANCZOS).save(BASE, quality=92)
+    img = Image.open(BASE).convert("RGBA")
+    img.alpha_composite(details())
+    img.convert("RGB").save(path, quality=92)
     return path
 
 
