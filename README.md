@@ -40,6 +40,8 @@ python serve.py
 - 近くの木・建物の窓：カメラから90mまでの木だけ細かい形にする（`web/js/scene/surroundings.js` の `NEAR_REACH`・`NEAR_MAX`）。OSM の建物の窓は壁の座標から描く模様で、実物の窓の位置ではない（`structures.js` の `houseMaterial`）。どちらも `?detail=0` で消える
 - 壁：`cd pipeline && python drive_walls.py` → `web/assets/drive.json`。モデルや壁のデータを作り直したら、これも作り直す
 - 走行中は、ぶつかる判定の無い自動の車を隠す
+- ピットレーン：最終シケインの先で右へ寄ると入れる。制限速度の線から出口の線までは、自動で 100km/h までに抑える（`pitLayout.js` の `PIT_LIMIT_KMH`）。停止位置で止まれ、R を押すとレーンの中央に戻る。出口の線の先は制限なしでコースに合流する
+- ピットの見た目：`web/js/scene/pit.js`（停止位置の黄色い線・ガントリー・機材・看板）。寸法とチームの名前・色・停止位置は `web/js/scene/pitLayout.js` で決め、見た目と走行の判定の両方で使う。チーム名は架空で、線や機材の寸法は写真からの推定。小さな物はカメラが 700m より近いときだけ描く
 
 ## 画面の流れ
 

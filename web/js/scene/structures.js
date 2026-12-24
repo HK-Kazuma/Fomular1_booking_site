@@ -12,6 +12,7 @@ import { START_LINE, START_GANTRY, GRID_SLOTS, PIT_BOOTHS, BANNER, WALL_BOARDS }
 import { modelAreas } from "./areas.js";
 import { pointGrid } from "./spatial.js";
 import { detailOn } from "./detail.js";
+import { PIT_TEAMS } from "./pitLayout.js";
 
 const MAT = {
   roof: new THREE.MeshStandardMaterial({ color: 0xa9aeb3, roughness: 0.8, side: THREE.DoubleSide }),
@@ -921,12 +922,27 @@ function pitBooths(data, path, fence, ground, parts) {
     const [cx, cz] = P(0.6);
     const g = ground(cx, cz);
     const L = 4.2;
+    const team = new THREE.Color(PIT_TEAMS[k % PIT_TEAMS.length][1]);
+    const colored = (geo) => parts.add("tinted", tint(geo, team, team));
     parts.add("dark", box(L, 1.0, 1.2, cx, g + 0.5, cz, fx, fz));                          // 台
+    const [bx, bz] = P(1.215);
+    colored(box(L - 0.1, 0.55, 0.03, bx, g + 0.62, bz, fx, fz));                            // 台の横の、チームの色の板
+    for (const al of [-1.35, -0.45, 0.45, 1.35]) {                                          // 画面と椅子
+      const [ux, uz] = P(0.2, al), [wx, wz] = P(0.95, al);
+      parts.add("glass", box(0.78, 0.46, 0.02, ux, g + 1.46, uz, fx, fz));
+      parts.add("dark", box(0.42, 0.08, 0.4, wx, g + 1.28, wz, fx, fz));
+      parts.add("dark", box(0.42, 0.5, 0.06, ...(([a, b]) => [a, g + 1.55, b])(P(1.13, al)), fx, fz));
+    }
+    for (const al of [-L / 2, L / 2]) {                                                     // 両わきの板
+      const [qx, qz] = P(0.62, al);
+      colored(box(0.06, 1.75, 1.15, qx, g + 1.9, qz, fx, fz));
+    }
     parts.add("building", box(L, 0.08, 1.3, cx, g + 1.04, cz, fx, fz));                     // 机の天板
     const [mx, mz] = P(0.15);
     parts.add("dark", box(L - 0.6, 0.55, 0.08, mx, g + 1.45, mz, fx, fz));                  // モニター
     const [rx, rz] = P(0.72);
-    parts.add("roof", box(L + 0.3, 0.12, 1.4, rx, g + 2.75, rz, fx, fz));                   // ひさし
+    colored(box(L + 0.3, 0.2, 1.5, rx, g + 2.78, rz, fx, fz));                              // 屋根
+    parts.add("dark", box(L + 0.1, 0.06, 1.3, rx, g + 2.92, rz, fx, fz));
     for (const al of [-L / 2 + 0.1, L / 2 - 0.1]) {
       const [qx, qz] = P(1.1, al);
       parts.add("steel", box(0.08, 1.7, 0.08, qx, g + 1.9, qz));

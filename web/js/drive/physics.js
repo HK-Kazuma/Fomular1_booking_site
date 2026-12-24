@@ -1,6 +1,7 @@
 // 走行モードの車の動き。F1マシンのおおよその値（質量・出力・空気の力）で計算する。
 // キーボードでも走れるように、ハンドルは「いまの速さで曲がれる限界」に対する割合で効かせる
 import * as THREE from "three";
+import { PIT_LIMIT_KMH } from "../scene/pitLayout.js";
 
 export const SPEC = {
   mass: 800,            // kg（ドライバーこみ）
@@ -17,6 +18,16 @@ const G = 9.81;
 const GRIP = { side: (v) => 1.95 + 0.00042 * v * v, brake: (v) => 1.75 + 0.00046 * v * v, drive: (v) => 1.15 + 0.00022 * v * v };
 const SURFACE = { road: { grip: 1, drag: 0 }, kerb: { grip: 0.9, drag: 0.4 }, grass: { grip: 0.42, drag: 5.5 } };
 const STEP = 1 / 120;
+
+// ピットレーンの制限速度（自動のリミッター）。線の手前から減速して、線の所で制限速度になるようにする
+const PIT_SPEED = PIT_LIMIT_KMH / 3.6, PIT_BRAKE = 28;   // m/s、m/s²
+function pitCap(where, ground, forward) {
+  if (!where.inPit) return Infinity;
+  const { limitFrom, limitTo } = ground.pit.limits, s = where.pit.s;
+  if (s > limitTo) return forward ? Infinity : PIT_SPEED;
+  if (s >= limitFrom || !forward) return PIT_SPEED;
+  return Math.sqrt(PIT_SPEED ** 2 + 2 * PIT_BRAKE * (limitFrom - s));
+}
 
 export function createCarState() {
   return { x: 0, z: 0, heading: 0, vx: 0, vz: 0, yawRate: 0, steer: 0, speed: 0, accel: 0, side: 0, where: null, surface: "road", hit: 0 };
@@ -55,6 +66,10 @@ function substep(car, input, ground, h) {
   a -= Math.sign(vf) * resist;
   const before = vf;
   vf += a * h;
+  let cap = pitCap(car.where, ground, fx * car.where.tx + fz * car.where.tz >= 0);
+  car.limited = cap < Infinity;
+  if (car.limited) cap = Math.sqrt(Math.max(0, cap ** 2 - (car.vx * fz - car.vz * fx) ** 2));   // 横すべりの分も入れて制限速度まで
+  if (Math.abs(vf) > cap) vf = Math.sign(vf) * Math.max(cap, Math.abs(before) - PIT_BRAKE * 1.25 * h);
   if (!reversing && input.throttle === 0 && before * vf < 0) vf = 0;   // 止まったら逆へ動き出さない
   car.accel += ((vf - before) / h - car.accel) * Math.min(1, h * 8);
 
@@ -90,12 +105,13 @@ function substep(car, input, ground, h) {
 
 // 壁：横の位置を壁の内側に戻し、壁へ向かう速さを消して、こすった分だけ遅くする
 function collide(car, ground) {
-  const w = ground.locate(car.x, car.z, car.where.index, car.where);
+  const w = ground.rails(ground.locate(car.x, car.z, car.where.index, car.where));
   const rel = car.heading - Math.atan2(w.tx, w.tz);
   const reach = SPEC.halfWidth * Math.abs(Math.cos(rel)) + SPEC.halfLength * Math.abs(Math.sin(rel));
   const sg = w.lat > 0 ? 1 : -1;
-  const over = Math.abs(w.lat) + reach - (sg > 0 ? w.wallLeft : w.wallRight);
+  let over = Math.abs(w.lat) + reach - (sg > 0 ? w.left : w.right);
   if (over <= 0) return;
+  if (w.soft) over = Math.min(over, 0.08);          // ピットの壁の始まりで、一度に大きく動かさない
   const nx = w.tz * sg, nz = -w.tx * sg;            // 壁へ向かう向き
   car.x -= nx * over; car.z -= nz * over;
   const into = car.vx * nx + car.vz * nz;
@@ -109,7 +125,6 @@ function collide(car, ground) {
   const dir = Math.cos(rel) >= 0 ? 0 : Math.PI;
   const off = Math.atan2(Math.sin(dir - rel), Math.cos(dir - rel));
   car.heading += THREE.MathUtils.clamp(off, -0.05, 0.05);
-  w.lat -= sg * over;
 }
 
 // 速さ → ギア（1〜8）とエンジンの回転の割合（表示用）
