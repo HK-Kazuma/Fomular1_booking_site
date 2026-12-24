@@ -112,19 +112,6 @@ function collide(car, ground) {
   w.lat -= sg * over;
 }
 
-// 車体（真上から見た長方形）のうち、コースの端（白線の外側の縁）より外に出ている割合（0〜1）
-export function outsideShare(car) {
-  const w = car.where, rel = car.heading - Math.atan2(w.tx, w.tz);
-  const along = Math.sin(rel) * SPEC.halfLength, across = Math.cos(rel) * SPEC.halfWidth;
-  const NL = 20, NW = 10;
-  let out = 0;
-  for (let i = 0; i < NL; i++) for (let j = 0; j < NW; j++) {
-    const lat = w.lat + along * ((2 * i + 1) / NL - 1) + across * ((2 * j + 1) / NW - 1);
-    if (Math.abs(lat) > w.half) out++;
-  }
-  return out / (NL * NW);
-}
-
 // 速さ → ギア（1〜8）とエンジンの回転の割合（表示用）
 const GEAR_TOP = [27, 38, 48, 58, 67, 76, 85, 97];
 export function gearOf(speed, prev = 1) {
