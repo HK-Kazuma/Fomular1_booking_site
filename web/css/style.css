@@ -733,6 +733,7 @@ body.is-shot .grain { opacity: .05; }
   .steps li.is-current { padding: 2px 9px 2px 3px; }
   .steps li.is-current::before { margin-right: 5px; }
   body[data-step="hero"] .steps { display: none; }
+  body:not([data-step="hero"]) .lang-switch { display: none; }   /* 予約の画面は日本語だけで、バーにも入りきらないため */
   .cart-btn { padding: 5px 8px 5px 10px; font-size: 12px; }
   body:not([data-step="hero"]) .topbar { background: linear-gradient(rgba(248,248,245,.92) 60%, rgba(248,248,245,0)); }
   .photo-toggle { display: none; }   /* 見比べ用の航空写真は、広い画面だけ */
