@@ -255,14 +255,17 @@ export function createWorld(canvas, look = resolveLook(null)) {
   // 右パネルが出ているときは、描画の中心を左にずらしてパネルに隠れないようにする
   // （スマホでは下からのシートに隠れないよう、上にずらす）
   const shift = { now: 0, target: 0, nowY: 0, targetY: 0 };
+  // 絵の大きさは、画面に出ている canvas の大きさに合わせる（スマホを回した直後の window.innerWidth/Height は、
+  // 回す前の値のことがあり、そのまま使うと絵が潰れて見える）
+  const viewW = () => canvas.clientWidth || window.innerWidth, viewH = () => canvas.clientHeight || window.innerHeight;
   function applyShift() {
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = viewW(), h = viewH();
     if (Math.abs(shift.now) < 0.5 && Math.abs(shift.nowY) < 0.5) camera.clearViewOffset();
     else camera.setViewOffset(w, h, shift.now, shift.nowY, w, h);
   }
 
   function resize() {
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = viewW(), h = viewH();
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     camera.aspect = w / h;
@@ -296,6 +299,15 @@ export function createWorld(canvas, look = resolveLook(null)) {
   }
 
   window.addEventListener("resize", resize);
+  // window の resize が先に来て、canvas の大きさが後から変わる端末があるので、canvas 自体の変化も見る
+  if (window.ResizeObserver) {
+    let seenW = viewW(), seenH = viewH();
+    new ResizeObserver(() => {
+      if (viewW() === seenW && viewH() === seenH) return;
+      seenW = viewW(); seenH = viewH();
+      resize();
+    }).observe(canvas);
+  }
   resize();
 
   // カメラが前のコマから動いたか（AOを描き直すかどうか）

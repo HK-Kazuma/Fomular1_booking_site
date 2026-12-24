@@ -159,11 +159,13 @@ world.onFrame(() => {
 const box = new THREE.Box3();
 for (const p of data.scene.track.points) box.expandByPoint(new THREE.Vector3(p[0], p[1], p[2]));
 const CENTER = box.getCenter(new THREE.Vector3());
-const TOP_RADIUS = window.innerWidth < 760 ? 4200 : 2900;
+const topRadius = () => (MOBILE() ? 4200 : 2900);
 
 const standById = new Map(data.stands.map((s) => [s.id, s]));
 const hover = { standId: null, sectionId: null, row: null, seat: null };
-const MOBILE = () => window.innerWidth <= 760;
+const landscapePhone = window.matchMedia("(orientation: landscape) and (max-height: 500px)");   // style.css の「スマホの横画面」と同じ条件
+const LANDSCAPE = () => landscapePhone.matches;                         // スマホの横画面：パネルは右
+const MOBILE = () => window.innerWidth <= 760 && !LANDSCAPE();          // スマホの縦画面：パネルは下からのシート
 
 const labels = createLabels(world, data.stands, data.groundHeight, {
   onPick: (id) => pickStand(id),
@@ -172,10 +174,20 @@ const labels = createLabels(world, data.stands, data.groundHeight, {
   onHoverSection: (id) => setSectionHover(id),
 });
 
+// パネルに隠れない所へ、描画の中心をずらす量（右・下が正）
+function panelShift() {
+  const w = window.innerWidth, h = window.innerHeight;
+  if (MOBILE()) return { x: 0, y: h * 0.22 };
+  if (LANDSCAPE()) return { x: (w - document.querySelector(".panel").offsetLeft) / 2 + 6, y: -28 };   // パネルの幅と、切り欠きの余白の分
+  return { x: 200, y: 0 };
+}
+
 // スマホの地図：上のバーと下のシートのあいだに、スタンドの札が全部入る向き・中心・高さ（真上から見る）
 function mobileMapFrame() {
   const w = window.innerWidth, h = window.innerHeight;
-  const halfW = w / 2 - 34, halfH = h * 0.16;   // 画面の中心は 22% 上へずらしてある（renderSteps）
+  // 縦画面：中心は 22% 上へずらしてある。横画面：右のパネルと上のバーを除いた所（ずらす量は panelShift）
+  const halfW = LANDSCAPE() ? w / 2 - panelShift().x - 36 : w / 2 - 34;
+  const halfH = LANDSCAPE() ? h / 2 + panelShift().y - 26 : h * 0.16;
   const perPx = (2 * Math.tan(THREE.MathUtils.degToRad(35 / 2))) / h;   // 高さ1mあたり、1pxが何mか
   let best = null;
   for (let deg = -80; deg <= 80; deg += 5) {
@@ -230,8 +242,8 @@ const STEP_ORDER = ["map", "area", "stand", "row", "checkout"];
 function renderSteps(step) {
   document.body.dataset.step = step;
   const panelOpen = ["map", "area", "stand", "row"].includes(step);
-  const mobile = window.innerWidth <= 760;
-  world.setViewShift(panelOpen && !mobile ? 200 : 0, panelOpen && mobile ? window.innerHeight * 0.22 : 0);
+  const shift = panelOpen ? panelShift() : { x: 0, y: 0 };
+  world.setViewShift(shift.x, shift.y);
   const current = step === "seat" ? "row" : step === "done" ? "checkout" : step;
   const ci = STEP_ORDER.indexOf(current);
   document.querySelectorAll(".steps li").forEach((li, i) => {
@@ -347,11 +359,26 @@ function syncRouteLine(st, prev) {
     facilityLayer.hide();
   }
   if (st.step === "seat" && (st.routeView !== prev.routeView || st.step !== prev.step)) {
-    if (!st.routeView) world.setViewShift(0, 0);
-    else if (MOBILE()) world.setViewShift(0, -window.innerHeight * 0.2);   // スマホは上半分が行き方のカードなので、下へずらす
-    else world.setViewShift(190, 110);
+    shiftForRoute(st.routeView);
   }
 }
+function shiftForRoute(on) {
+  if (!on) world.setViewShift(0, 0);
+  else if (MOBILE()) world.setViewShift(0, -window.innerHeight * 0.2);   // スマホは上半分が行き方のカードなので、下へずらす
+  else if (LANDSCAPE()) world.setViewShift(panelShift().x, -20);
+  else world.setViewShift(190, 110);
+}
+
+// スマホを縦横に回したとき：パネルの場所が変わるので、画面の中心と、上からの地図・トップの高さを合わせ直す
+function relayout() {
+  const st = store.getState();
+  if (playingShot) return;
+  if (st.step === "seat") shiftForRoute(st.routeView);
+  else renderSteps(st.step);
+  if (st.step === "map") goMap({ fromHero: true });
+  else if (st.step === "hero" && rig.mode === "drift") rig.setDrift(CENTER, topRadius());
+}
+landscapePhone.addEventListener("change", relayout);
 
 // 押した札（ゲート・席の入口・施設）の場所へ寄る。ルートの線が見える斜め上から
 function flyToPin(pos) {
@@ -457,7 +484,7 @@ async function playOpening(name = "opening") {
   paintScene();
   await rig.playShot(path, { duration: path.duration, end: { ...path.end, fov: 55 } });
   const gate = data.seatGuides ? defaultGate(data.seatGuides, stand.id) : null;
-  store.update({ step: "seat", ticketType: ticket, standId: stand.id, sectionId: section.id, row, seat, gate, guideTab: "go", routeView: false, guideHidden: MOBILE() || store.getState().guideHidden });
+  store.update({ step: "seat", ticketType: ticket, standId: stand.id, sectionId: section.id, row, seat, gate, guideTab: "go", routeView: false, guideHidden: MOBILE() || LANDSCAPE() || store.getState().guideHidden });
   document.body.classList.remove("is-shot");
   playingShot = false;
 }
@@ -474,8 +501,8 @@ function goHero() {
   seats.clear();
   stands.hideSeatRows(null);
   labels.showSections(null);
-  rig.flyToOrbit({ target: CENTER, radius: TOP_RADIUS, polar: 0.0001, azimuth: 0.35, duration: 1.0 })
-    .then(() => rig.setDrift(CENTER, TOP_RADIUS));
+  rig.flyToOrbit({ target: CENTER, radius: topRadius(), polar: 0.0001, azimuth: 0.35, duration: 1.0 })
+    .then(() => rig.setDrift(CENTER, topRadius()));
 }
 
 // 走行モードへ
@@ -501,7 +528,7 @@ function goMap({ fromHero = false } = {}) {
   labels.showSections(null);
   // 地図もトップと同じ真上からの視点。トップからはカメラを動かさず（右パネルが出る分だけ中心がすっとずれる）、
   // スタンドから戻るときはドローンで真上の高さへ戻る
-  const frame = MOBILE() ? mobileMapFrame() : { target: CENTER, radius: TOP_RADIUS, azimuth: rig.spherical.azimuth };
+  const frame = MOBILE() || LANDSCAPE() ? mobileMapFrame() : { target: CENTER, radius: topRadius(), azimuth: rig.spherical.azimuth };
   rig.flyToOrbit({
     ...frame,
     polar: 0.0001,
@@ -648,7 +675,7 @@ function pickSeat(seat) {
   viewed = null;
   const gate = data.seatGuides ? defaultGate(data.seatGuides, st.standId) : null;
   // スマホでは行き方のカードを畳んで始める（開いたままだと、席からの眺めの上半分が隠れる）
-  store.update({ step: "seat", seat, gate, guideTab: "go", routeView: false, guideHidden: MOBILE() || st.guideHidden });
+  store.update({ step: "seat", seat, gate, guideTab: "go", routeView: false, guideHidden: MOBILE() || LANDSCAPE() || st.guideHidden });
   flyTicket(fromRect);
   flyToSeat();
 }
@@ -901,7 +928,7 @@ document.addEventListener("pointerover", (e) => {
 }
 
 // ── 開始 ──
-rig.setDrift(CENTER, TOP_RADIUS);
+rig.setDrift(CENTER, topRadius());
 renderSteps("hero");
 paintScene();
 // シェーダーを裏で組み立ててから最初のコマを描き、それが出てから「組み立てています」を消す
