@@ -1,6 +1,7 @@
 // 走行モードのマシン（assets/models/f1-car.glb。pipeline/model_f1_car.py が書く。実寸：全長5.48m・幅2.00m・軸距3.60m）
 // 原点は前後の車軸の真ん中の路面、進む向きが +z
 import * as THREE from "three";
+import { gltfLoader } from "../scene/models.js";
 
 const WHEEL_R = 0.36;
 
@@ -62,13 +63,26 @@ function createShadow(world, model) {
   };
 }
 
+// 塗装の上の透明な層（空と太陽がくっきり映る）。塗装の面だけに使う。スマホでは画素の計算を増やさないように付けない
+const coats = new Map();
+function coat(mat) {
+  if (!coats.has(mat)) {
+    const m = new THREE.MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.06 });
+    THREE.MeshStandardMaterial.prototype.copy.call(m, mat);
+    m.defines = { STANDARD: "", PHYSICAL: "" };   // copy が STANDARD だけに戻すので、付け直す
+    coats.set(mat, m);
+  }
+  return coats.get(mat);
+}
+
 export async function loadCar(world) {
-  const [{ GLTFLoader }] = await Promise.all([import("three/addons/loaders/GLTFLoader.js")]);
-  const gltf = await new GLTFLoader().loadAsync("assets/models/f1-car.glb");
+  const gltf = await (await gltfLoader(world.renderer)).loadAsync("assets/models/f1-car.glb");
   const model = gltf.scene;
   const aniso = Math.min(8, world.renderer.capabilities.getMaxAnisotropy());
+  const coated = world.look.qualityName !== "mobile" && world.look.qualityName !== "draft";
   model.traverse((o) => {
     if (!o.isMesh) return;
+    if (coated && o.material.name === "livery") o.material = coat(o.material);
     o.castShadow = false;       // 影は createShadow
     o.receiveShadow = true;     // スタンドや橋の影には入る
     if (o.material.map) o.material.map.anisotropy = aniso;

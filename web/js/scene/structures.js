@@ -11,9 +11,9 @@ import { getSeatSpec } from "../booking/seatGeometry.js";
 import { START_LINE, START_GANTRY, GRID_SLOTS, PIT_BOOTHS, BANNER, WALL_BOARDS } from "./layout.js";
 import { modelAreas } from "./areas.js";
 import { pointGrid } from "./spatial.js";
+import { detailOn } from "./detail.js";
 
 const MAT = {
-  building: new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.85 }),
   roof: new THREE.MeshStandardMaterial({ color: 0xa9aeb3, roughness: 0.8, side: THREE.DoubleSide }),
   concrete: new THREE.MeshStandardMaterial({ color: 0xb4b8b4, roughness: 0.95, side: THREE.DoubleSide }),
   tyre: new THREE.MeshStandardMaterial({ color: 0x5f6467, roughness: 0.9, side: THREE.DoubleSide }),
@@ -23,8 +23,39 @@ const MAT = {
   paint: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
   yellow: new THREE.MeshStandardMaterial({ color: 0xf2c300, roughness: 0.8 }),
   // 屋根の色つきの建物：色は頂点ごと（屋根の面＝写真の色、壁＝building と同じ白）
+  house: houseMaterial(),
+  building: new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.85 }),
   tinted: new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85 }),
 };
+
+// 建物の壁：窓・階の境目・足元の汚れを、画像を使わずに壁の座標（uv）から描く。uv.x … 窓の番号、uv.y … 階（壁の下が 0）。
+// 窓を付けない面（屋根・短い壁・低い小屋）は uv.x がマイナス。窓の並びは実物の写しではなく、大きさが分かるようにするための模様
+function houseMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.85 });
+  m.defines = { ...m.defines, USE_UV: "" };
+  m.onBeforeCompile = (shader) => {
+    if (!detailOn()) return;       // 白い模型のとき・?detail=0 は、窓なし
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nfloat houseGlass = 0.0;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+      if ( vUv.x >= 0.0 ) {
+        vec2 cell = fract( vUv ), w = max( fwidth( vUv ), vec2( 1e-4 ) );
+        vec2 lo = smoothstep( vec2( 0.2, 0.34 ) - w, vec2( 0.2, 0.34 ) + w, cell );
+        vec2 hi = smoothstep( vec2( 0.2, 0.2 ) - w, vec2( 0.2, 0.2 ) + w, 1.0 - cell );
+        float far = 1.0 - smoothstep( 0.35, 0.9, max( w.x, w.y ) );      // 遠くて窓が潰れるときは、平均の明るさにする
+        houseGlass = mix( 0.28, lo.x * lo.y * hi.x * hi.y, far );
+        float bar = far * smoothstep( w.x, 0.0, abs( cell.x - 0.5 ) - 0.012 );
+        float sill = far * ( 1.0 - smoothstep( 0.03, 0.03 + w.y, cell.y ) );
+        float id = fract( sin( dot( floor( vUv ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+        diffuseColor.rgb *= ( 0.86 + 0.14 * smoothstep( 0.0, 0.5, vUv.y ) ) * ( 1.0 - 0.16 * sill );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.10, 0.13, 0.16 ) * ( 0.7 + 0.6 * id ), houseGlass * ( 1.0 - bar * 0.7 ) );
+      }`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.12, houseGlass );")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix( metalnessFactor, 0.5, houseGlass );");
+  };
+  m.customProgramCacheKey = () => "house";
+  return m;
+}
 const WALL_COLOR = new THREE.Color(0xd8d2c4);
 
 // 金網：菱形の網目を透かしたテクスチャ（遠くから見ると薄い灰色の膜になる）
@@ -225,6 +256,35 @@ function extrude(ring, base, top) {
   return g;
 }
 
+// 窓のある建物：壁ごとに窓の数と階の数を決めて、uv に入れる（houseMaterial が窓を描く）
+const FLOOR = 3.1, BAY = 2.7, SINK = 1;    // 階の高さ・窓の間隔(m)、壁を地面に埋める深さ(m)
+const FLAT_ROOF = new THREE.Color(0xc4c3bb);
+function house(ring, ground0, top, roof) {
+  const pos = [], uv = [], col = [];
+  const tops = [], area = THREE.ShapeUtils.area(ring.map(([x, z]) => new THREE.Vector2(x, z)));
+  const loop = area > 0 ? [...ring].reverse() : ring;      // 壁が外を向く順にそろえる
+  const floors = Math.round((top - ground0) / FLOOR);
+  const put = (v, u, w, c) => { pos.push(...v); uv.push(u, w); col.push(c.r, c.g, c.b); };
+  loop.forEach((a, i) => {
+    const b = loop[(i + 1) % loop.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = Math.floor(L / BAY), show = floors >= 1 && n >= 2 && top - ground0 >= 3.5;
+    const y0 = ground0 - SINK, v0 = (-SINK / (top - ground0)) * floors;
+    const corner = (p, u, up) => put([p[0], up ? top : y0, p[1]], show ? u * n : -1, up ? floors - 1e-3 : v0, WALL_COLOR);
+    corner(a, 0, false); corner(b, 1, false); corner(b, 1, true);
+    corner(a, 0, false); corner(b, 1, true); corner(a, 0, true);
+  });
+  const flat = loop.map(([x, z]) => new THREE.Vector2(x, z));
+  for (const t of THREE.ShapeUtils.triangulateShape(flat, [])) tops.push(t);
+  for (const [i, j, k] of tops) {
+    const [p, q, r] = [loop[i], loop[j], loop[k]];
+    const up = (q[1] - p[1]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[1] - p[1]) > 0;
+    for (const v of up ? [p, q, r] : [p, r, q]) put([v[0], top, v[1]], -1, 0, roof);
+  }
+  const g = triangles(pos, uv);
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
 // 上を向いた面（屋根）を roof の色、ほかの面（壁）を wall の色にする
 function tint(geo, roof, wall = WALL_COLOR) {
   const g = geo.index ? geo.toNonIndexed() : geo;
@@ -271,9 +331,7 @@ function buildingParts(b, ground, parts) {
       }
       return;
     }
-    const body = extrude(ring, minG - 1, top);
-    if (roofColor) parts.add("tinted", tint(body, roofColor));
-    else parts.add("building", body);
+    parts.add("house", house(ring, minG, top, roofColor ?? FLAT_ROOF));
     if (b.kind === "pit") pitFacade(b, top, ground, parts);
   } catch {
     // 形が壊れている（自己交差など）ものは飛ばす

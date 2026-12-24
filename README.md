@@ -36,7 +36,9 @@ python serve.py
 - 表示：速度・ギア・今の周／前の周／ベスト（ベストはこのブラウザに保存）・コース図。スタートラインを越えると計測が始まる
 - トラックリミット：計測中に車体（真上から見た長方形）の60%以上がコースの外に出ると警告を出し、その周のタイムを無効にする（今の周が赤くなり、前の周は「無効」、ベストには残らない）。次の周に入ると白に戻る。割合は `drive.js` の `LIMIT_SHARE`。芝・砂に出たときの「コース外」とは別の判定
 - 実装は `web/js/drive/`：`drive.js`（全体・カメラ・計測）、`physics.js`（車の動き。数値は `SPEC`・`GRIP`・`SURFACE`）、`ground.js`（路面の高さ・壁）、`carModel.js`（形と影）、`input.js`（操作）
-- マシン：`cd pipeline && python model_f1_car.py`（`--render` で確認用の絵を `cache/f1_car/` に出す）→ `web/assets/models/f1-car.glb`。塗装と文字は `car_livery.py`（スポンサー名は架空。`NAMES` を変えて作り直す）
+- マシン：`cd pipeline && python model_f1_car.py`（`--render` で確認用の絵を `cache/f1_car/` に出す）→ `web/assets/models/f1-car.glb` と、席から見える周回中の車に使う軽い形 `f1-car-low.glb`。Blender か `pip install bpy` と、Node.js（glb を軽くする gltf-transform）が要る。塗装と文字は `car_livery.py`（スポンサー名は架空。`NAMES` を変えて作り直す。文字は Windows の字体で描き、ほかの環境では前に描いた `car_livery_base.jpg` を使う）
+- 周回中の車の色：`web/js/scene/cars.js` の `colors`（車体の色・差し色）。形と画像は6台で共通
+- 近くの木・建物の窓：カメラから90mまでの木だけ細かい形にする（`web/js/scene/surroundings.js` の `NEAR_REACH`・`NEAR_MAX`）。OSM の建物の窓は壁の座標から描く模様で、実物の窓の位置ではない（`structures.js` の `houseMaterial`）。どちらも `?detail=0` で消える
 - 壁：`cd pipeline && python drive_walls.py` → `web/assets/drive.json`。モデルや壁のデータを作り直したら、これも作り直す
 - 走行中は、ぶつかる判定の無い自動の車を隠す
 

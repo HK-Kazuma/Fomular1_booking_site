@@ -1,5 +1,7 @@
-// コースを周回するマシン（席からの見え方を確かめるための、部品を組み合わせた形）
+// コースを周回するマシン。走行モードのマシンを軽くした形（assets/models/f1-car-low.glb。pipeline/model_f1_car.py が書く）。
+// 読み込むまで・読めないときは、部品を組み合わせた簡単な形を見せる
 import * as THREE from "three";
+import { gltfLoader } from "./models.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // 箱の前（+z）の端をすぼめる。sx・sy … 前の端の幅・高さの倍率 / drop … 前の端を下げる量(m)
@@ -74,6 +76,50 @@ function contactShadow() {
   return new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.6).rotateX(-Math.PI / 2), mat);
 }
 
+// 軽いモデルの材質：塗り分けの画像（R＝車体の色、G＝差し色、B＝そのほかの明るさ）に、車ごとの色を掛ける
+function teamPaint(base, main, accent) {
+  const mat = base.clone();
+  const uniforms = { teamMain: { value: new THREE.Color(main) }, teamAccent: { value: new THREE.Color(accent) } };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 teamMain;\nuniform vec3 teamAccent;")
+      .replace("#include <map_fragment>", `vec3 part = texture2D( map, vMapUv ).rgb;
+        diffuseColor.rgb = teamMain * part.r + teamAccent * part.g + vec3( part.b * part.b );`);
+  };
+  mat.customProgramCacheKey = () => "team";
+  return mat;
+}
+
+async function useModel(world, cars, colors) {
+  const gltf = await (await gltfLoader(world.renderer)).loadAsync("assets/models/f1-car-low.glb");
+  let src = null;
+  gltf.scene.updateMatrixWorld(true);
+  gltf.scene.traverse((o) => { if (o.isMesh) src = o; });
+  // 塗り分けの画像は色ではなく割合なので、色の変換をしない
+  src.material.map.colorSpace = THREE.NoColorSpace;
+  src.material.map.anisotropy = Math.min(8, world.renderer.capabilities.getMaxAnisotropy());
+  const mats = cars.map((_, i) => teamPaint(src.material, ...colors[i % colors.length]));
+  const made = mats.map((mat) => {
+    const m = new THREE.Mesh(src.geometry, mat);
+    m.applyMatrix4(src.matrixWorld);       // 頂点を小さな整数で持つので、元の大きさに戻す行列が付いている
+    m.position.y -= 0.1;                   // 車は路面より少し上に置かれる（下の onFrame）
+    m.userData.noAO = true;
+    return m;
+  });
+  const holder = new THREE.Group();
+  holder.add(...made);
+  try { await world.compile(holder); } catch { /* 描くときに組み立てる */ }
+  cars.forEach((car, i) => {
+    const old = car.mesh.geometry;
+    car.mesh.geometry = EMPTY;             // 影の板と動きは今までの物をそのまま使う
+    old.dispose();
+    car.mesh.add(made[i]);
+  });
+  world.wake(100);
+}
+const EMPTY = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
+
 export function createCars(world, path, count = 6) {
   const blob = contactShadow();
   // [車体, 差し色]。実在のチームの色の組み合わせは使わない
@@ -92,6 +138,8 @@ export function createCars(world, path, count = 6) {
     world.scene.add(mesh);
     cars.push({ mesh, s: (path.length / count) * i * 0.37 + i * 40, pace: 1 });
   }
+  // 最初の画面が出てから読む（起動を遅くしない）
+  setTimeout(() => useModel(world, cars, colors).catch((err) => console.warn("マシンのモデルを読めなかったので、簡単な形で表示します", err)), 0);
   world.onFrame((dt) => {
     for (const car of cars) {
       const here = path.at(car.s);

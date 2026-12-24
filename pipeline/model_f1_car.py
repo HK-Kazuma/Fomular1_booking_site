@@ -12,7 +12,9 @@
 部品（ノード）：body（車体）、hub_XX（前輪の向きを変える所。XX＝FL・FR・RL・RR）の下に wheel_XX（回る車輪）。
 """
 import glob
+import importlib.util
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -21,11 +23,15 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 WORK = HERE / "cache" / "f1_car"
 OUT = HERE.parent / "web" / "assets" / "models" / "f1-car.glb"
-LIVERY = WORK / "livery.jpg"
+LOW = OUT.with_name("f1-car-low.glb")
+LIVERY, WEAVE, MASK = WORK / "livery.png", WORK / "weave.png", WORK / "mask.png"
 
+INSIDE = "F1_CAR_BPY" in os.environ or "--background" in sys.argv
 try:
     import bpy
 except ImportError:
+    bpy = None
+if not INSIDE:
     bpy = None
 
 
@@ -34,6 +40,10 @@ def launch():
     import car_livery
     WORK.mkdir(parents=True, exist_ok=True)
     car_livery.paint(LIVERY)
+    car_livery.weave(WEAVE)
+    car_livery.mask(car_livery.BASE, MASK)
+    if importlib.util.find_spec("bpy"):         # Blender の代わりに pip install bpy でもよい
+        sys.exit(subprocess.run([sys.executable, str(Path(__file__).resolve()), "--", *sys.argv[1:]], env={**os.environ, "F1_CAR_BPY": "1"}).returncode)
     exe = shutil.which("blender") or next(iter(sorted(glob.glob("C:/Program Files/Blender Foundation/*/blender.exe"), reverse=True)), None)
     if not exe:
         sys.exit("Blender が見つかりません。blender にパスを通してください")
@@ -61,10 +71,10 @@ def _uv_table():
         if not hasattr(pil, n):
             setattr(pil, n, sys.modules[f"PIL.{n}"])
     import car_livery
-    return car_livery.uv
+    return car_livery.uv, car_livery.swatch_uv
 
 
-uv_of = _uv_table()
+uv_of, swatch_uv = _uv_table()
 WB = 3.60
 MID = WB / 2
 
@@ -327,10 +337,9 @@ def map_livery(o):
     for f in me.polygons:
         n, c = f.normal, f.center
         cs = c.y + MID
-        # 参照画像で黒い所：運転席の内側、取り入れ口の前の面、横の張り出しの口の下
-        dark = ((0.92 < cs < 1.64 and abs(c.x) < 0.197 and c.z < 0.80 and n.z < 0.5 and n.x * c.x <= 0.002 and abs(c.x) + abs(n.y) > 0.05 and o.name in ("tub", "shoulder"))
-                or (o.name == "spine" and n.y < -0.6)
-                or (o.name.startswith("pod") and "lip" not in o.name and n.y < -0.35 and c.z < 0.50 and cs < 1.1))
+        # 参照画像で黒い所：運転席の内側、取り入れ口の前の面
+        dark = ((0.92 < cs < 1.64 and abs(c.x) < 0.215 and c.z < 0.80 and n.z < 0.5 and n.x * c.x <= 0.002 and abs(c.x) + abs(n.y) > 0.05 and o.name in ("tub", "shoulder"))
+                or (o.name == "spine" and n.y < -0.6))
         for li in f.loop_indices:
             v = me.vertices[me.loops[li].vertex_index].co
             s, y, z = v.y + MID, v.x, v.z
@@ -352,6 +361,109 @@ def map_plane(o, pick):
             v = me.vertices[me.loops[li].vertex_index].co
             r = pick(f.normal, v.y + MID, v.x, v.z)
             layer.data[li].uv = uv_of(*r) if r else uv_of("carbon", 0.5, 0.5)
+
+
+# 炭素繊維の織り目：面の向きに合わせて、車の大きさのまま貼る（1枚＝6cm四方）
+def map_weave(o, size=0.06):
+    me = o.data
+    layer = me.uv_layers.active or me.uv_layers.new(name="UVMap")
+    for f in me.polygons:
+        n = f.normal
+        ax = max(range(3), key=lambda k: abs(n[k]))
+        i, j = [(1, 2), (0, 2), (0, 1)][ax]
+        for li in f.loop_indices:
+            v = me.vertices[me.loops[li].vertex_index].co
+            layer.data[li].uv = (v[i] / size, v[j] / size)
+
+
+def make_driver(add):
+    """運転手：ヘルメット（白・黄緑の帯・黒いバイザー）、肩、腕、手袋。頭はハロの輪より少し下に入る"""
+    c, r = np.array([1.375, 0.0, 0.790]), np.array([0.142, 0.118, 0.132])
+    nu, nv = 40, 24
+    verts, groups = [], {"helmet": [], "helmet_band": [], "visor": []}
+    for j in range(nv + 1):
+        el = math.pi * (j / nv - 0.5)
+        for i in range(nu):
+            az = 2 * math.pi * i / nu                      # 0 が前
+            d = np.array([-math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
+            if el < -0.5:                                  # あごは丸めずに、首へすぼめる
+                d[2] = math.sin(-0.5) + (d[2] - math.sin(-0.5)) * 0.7
+            if abs(math.remainder(az, 2 * math.pi)) < 0.9 and el < -0.1:
+                d[0] *= 1.08                               # あごの張り出し
+            verts.append(P(*(c + d * r)))
+    for j in range(nv):
+        el = math.degrees(math.pi * ((j + 0.5) / nv - 0.5))
+        for i in range(nu):
+            az = abs(math.degrees(math.remainder(2 * math.pi * (i + 0.5) / nu, 2 * math.pi)))
+            f = (j * nu + i, j * nu + (i + 1) % nu, (j + 1) * nu + (i + 1) % nu, (j + 1) * nu + i)
+            kind = "visor" if az < 72 and -14 < el < 24 else "helmet_band" if 32 < el < 48 or (az > 72 and -8 < el < 6) else "helmet"
+            groups[kind].append(f)
+    me = bpy.data.meshes.new("helmet")
+    faces = [f for g in groups.values() for f in g]
+    me.from_pydata([tuple(map(float, v)) for v in verts], [], faces)
+    for k in groups:
+        me.materials.append(MATS[k])
+    me.polygons.foreach_set("material_index", [i for i, g in enumerate(groups.values()) for _ in g])
+    o = bpy.data.objects.new("helmet", me)
+    bpy.context.scene.collection.objects.link(o)
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    me.shade_smooth()
+    add(o)
+    add(loft("hans", [superellipse(1.40, 0.690, 0.60, 0.10, 0.13, 2.6), superellipse(1.47, 0.715, 0.60, 0.115, 0.145, 2.6), superellipse(1.54, 0.70, 0.60, 0.10, 0.13, 2.6)], "carbon"))
+    add(body_loft("chest", [(1.17, 0.50, 0.36, 0.10, 0.13, 2.4), (1.27, 0.595, 0.36, 0.13, 0.16, 2.5), (1.40, 0.660, 0.36, 0.145, 0.178, 2.6), (1.52, 0.655, 0.36, 0.14, 0.178, 2.6)], "suit", 8))
+    for sg in (1, -1):
+        add(tube("arm_drv", [(1.38, sg * 0.150, 0.600), (1.25, sg * 0.165, 0.535), (1.12, sg * 0.140, 0.560), (1.055, sg * 0.118, 0.600)], [0.046, 0.042, 0.034, 0.030], "suit", n=12, sides=12))
+        add(tube("glove", [(1.075, sg * 0.120, 0.585), (1.045, sg * 0.118, 0.605), (1.022, sg * 0.112, 0.625)], [0.031, 0.034, 0.024], "dark", n=6, sides=10))
+
+
+# ── 陰の焼き込み ──
+def bake_ao(objs, blockers, ground=None, rays=56, reach=0.9, floor=0.22):
+    """すき間・へこみの陰を、頂点の色として書き込む（画像も光の計算も増えない）。
+    面の向きが同じ角だけで値を分けるので、折れ目の両側で陰がにじまない。ground … 路面の高さ（陰に数える）"""
+    from mathutils.bvhtree import BVHTree
+    vs, fs = [], []
+    for o in blockers:
+        base = len(vs)
+        vs += [o.matrix_world @ v.co for v in o.data.vertices]
+        fs += [[base + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(vs, fs)
+    k = np.arange(rays) + 0.5                              # 半球に均等（真上ほど多い）
+    rad, phi = np.sqrt(k / rays), k * math.pi * (3 - math.sqrt(5))
+    hemi = np.stack([rad * np.cos(phi), rad * np.sin(phi), np.sqrt(1 - k / rays)], 1)
+    for o in objs:
+        me = o.data
+        mw, rot = o.matrix_world, o.matrix_world.to_3x3()
+        col = me.color_attributes.new("ao", "BYTE_COLOR", "CORNER")
+        seen, out = {}, np.ones((len(me.loops), 4), np.float32)
+        for li, lp in enumerate(me.loops):
+            n = me.corner_normals[li].vector
+            key = (lp.vertex_index, round(n.x, 1), round(n.y, 1), round(n.z, 1))
+            v = seen.get(key)
+            if v is None:
+                n = (rot @ n).normalized()
+                p = mw @ me.vertices[lp.vertex_index].co + n * 0.004
+                a = np.array(n)
+                t = np.cross(a, (1, 0, 0) if abs(a[0]) < 0.8 else (0, 1, 0))
+                t /= np.linalg.norm(t)
+                dirs = hemi @ np.stack([t, np.cross(a, t), a])
+                hit = 0.0
+                for d in dirs.tolist():
+                    dist = tree.ray_cast(p, d, reach)[3]
+                    if ground is not None and d[2] < 0:
+                        g = (p.z - ground) / -d[2]
+                        dist = min(dist, g) if dist is not None else g if g < reach else None
+                    if dist is not None:
+                        hit += 1 - (max(dist, 0) / reach) ** 1.5
+                v = seen[key] = floor + (1 - floor) * (1 - hit / rays) ** 1.15
+            out[li, :3] = v
+        col.data.foreach_set("color", out.ravel())
+        me.color_attributes.active_color = col
 
 
 # ── 車体 ──
@@ -434,7 +546,7 @@ def make_body():
     rings = []
     for s in np.unique(np.r_[np.linspace(0.76, 3.60, 46), 0.775, 0.79, 0.81]):
         zt, w, zm, zl, wu, zu, wf = [float(f(s)) for f in fs]
-        xi = min(0.12, wf * 0.5)
+        xi = min(0.12, wf * 0.5) + 0.12 * min(1, max(0, (1.95 - s) / 0.28))   # 内側の端。運転席の横では、中に突き出さないよう外へ寄せる
         ctrl = [(xi, zt), (w * 0.55, zt - 0.002), (w * 0.86, zt - 0.018), (w, (zt + zm) / 2 - 0.004), (w * 0.995, zm - 0.02), (w * 0.93, zl),
                 (wu * 1.02, zu), (wf, 0.115), (wf * 0.8, 0.085), (xi, 0.085)]
         rings.append([(s, y, z) for y, z in ring_smooth(ctrl, 48)])
@@ -463,6 +575,7 @@ def make_body():
     for sg in (1, -1):
         add(strut("belt", (1.40, sg * 0.06, 0.512), (1.56, sg * 0.055, 0.672), 0.02, 0.045, "lime"))
         add(box("rest", 1.42, sg * 0.178, 0.735, 0.34, 0.035, 0.07, "dark", 0.014))
+    make_driver(add)
     add(box("wheel_rim", 1.02, 0, 0.60, 0.03, 0.25, 0.10, "carbon", 0.02))
     add(box("wheel_face", 1.037, 0, 0.60, 0.006, 0.10, 0.05, "grey", 0.002, 1))
 
@@ -592,6 +705,10 @@ def make_body():
     add(tube("exhaust", [(3.50, 0, 0.505), (3.72, 0, 0.530), (3.86, 0, 0.548)], 0.058, "steel", n=6, sides=18))
     add(tube("exhaust_in", [(3.80, 0, 0.540), (3.863, 0, 0.549)], 0.050, "dark", n=2, sides=18))
 
+    for sg in (1, -1):                              # 後ろの翼の左右の板の縁の灯
+        add(strut("rend_light", (4.170, sg * 0.557, 0.815), (4.118, sg * 0.522, 0.655), 0.012, 0.013, "light", 6))
+        for k in range(4):                          # 後輪の内側の、短い羽根の列
+            add(wing("rear_vane", [(sg * 0.50, 3.66, 0.20 + k * 0.075, 3.83, 0.225 + k * 0.080), (sg * 0.572, 3.66, 0.20 + k * 0.075, 3.83, 0.225 + k * 0.080)], "carbon", n=3, thick=0.05))
     # つり下げの腕（前・後ろ）
     for a, b, c, t in (
         # 前：上の腕2本・下の腕2本・押す棒・かじを切る棒
@@ -657,6 +774,8 @@ def make_front_hub():
     scoop = box("scoop", -0.17, -0.215, 0.36, 0.06, 0.05, 0.16, "carbon", 0.015)
     low = wing("winglet", [(-0.29, -0.10, 0.145, 0.10, 0.180), (-0.19, -0.14, 0.135, 0.12, 0.170)], "carbon", n=5, thick=0.05)
     parts += [fin, duct, scoop, low]
+    for o in (duct, scoop, low):
+        map_weave(o)
     for o in parts:                                # P() は s を軸距の半分だけずらすので、車輪の中心を原点に戻す
         for v in o.data.vertices:
             v.co.y += MID
@@ -681,22 +800,29 @@ def join(name, parts):
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     img = bpy.data.images.load(str(LIVERY))
-    material("livery", rough=0.30, metal=0.25, image=img)
-    material("wheel", rough=0.62, image=img)
-    material("tyre", "#1b1c1e", rough=0.88)
-    material("carbon", "#17191d", rough=0.42, metal=0.2)
-    material("gloss", "#101216", rough=0.18, metal=0.2)
+    weave_img = bpy.data.images.load(str(WEAVE))
+    material("livery", rough=0.38, metal=0.0, image=img)
+    material("wheel", rough=0.55, image=img)
+    material("tyre", "#26272a", rough=0.82)
+    material("carbon", rough=0.36, metal=0.0, image=weave_img)
+    material("gloss", "#101216", rough=0.16, metal=0.0)
     material("dark", "#08090b", rough=0.85)
     material("grey", "#8b9095", rough=0.5, metal=0.4)
     material("chrome", "#c4c9cd", rough=0.22, metal=0.9)
     material("steel", "#6d6963", rough=0.38, metal=0.9)
     material("lime", "#c9e02a", rough=0.7)
+    material("helmet", "#eef0ee", rough=0.18)
+    material("helmet_band", "#c9e02a", rough=0.18)
+    material("visor", "#0b0d12", rough=0.05, metal=0.6)
+    material("suit", "#0a5a4f", rough=0.85)
     material("light", "#5a0a0c", rough=0.4, emit="#c0161c")
 
     parts = make_body()
     for o in parts:
         if o.data.materials[0].name == "livery" and "mapped" not in o:
             map_livery(o)
+        elif o.data.materials[0].name == "carbon":
+            map_weave(o)
     body = join("body", parts)
 
     hub_src = make_front_hub()
@@ -731,15 +857,69 @@ def build():
     return body
 
 
+def bake():
+    """車体は車輪も含めた全部の陰、車輪は回るので自分の形だけの陰（路面や車体の陰は入れない）"""
+    bpy.context.view_layer.update()
+    objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    still = [o for o in objs if not o.name.startswith("wheel_")]
+    bake_ao(still, objs, ground=0.0)
+    for w in objs:
+        if w.name.startswith("wheel_"):
+            bake_ao([w], [w], rays=32, reach=0.25, floor=0.35)
+
+
+GLTF = dict(export_format="GLB", export_yup=True, export_animations=False, export_cameras=False, export_lights=False, export_tangents=False, export_vertex_color="ACTIVE", export_all_vertex_colors=False)
+
+
+def pack(path, *steps):
+    """gltf-transform（npm）で軽くする。形は meshopt（読み込み側は対応済み）"""
+    npx = shutil.which("npx")
+    if not npx:
+        sys.exit("npx（Node.js）が見つかりません。glb を軽くするのに使います")
+    for step in steps:
+        subprocess.run([npx, "--yes", "@gltf-transform/cli@4", step[0], str(path), str(path), *step[1:]], check=True, stdout=subprocess.DEVNULL)
+
+
 def export():
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str(OUT), export_format="GLB", export_yup=True, export_image_format="JPEG", export_image_quality=88,
-                              export_animations=False, export_cameras=False, export_lights=False, export_tangents=False)
+    bpy.ops.export_scene.gltf(filepath=str(OUT), export_image_format="JPEG", export_image_quality=88, **GLTF)
     tris = sum(len(p.vertices) - 2 for o in bpy.context.scene.objects if o.type == "MESH" for p in o.data.polygons)
     pts = [o.matrix_world @ Vector(c) for o in bpy.context.scene.objects if o.type == "MESH" for c in o.bound_box]
     size = [max(p[k] for p in pts) - min(p[k] for p in pts) for k in range(3)]
     low = min(p.z for p in pts)
+    pack(OUT, ("meshopt", "--level", "medium"))
     print(f"f1-car.glb：三角形 {tris:,}・{OUT.stat().st_size / 1e6:.2f}MB・幅 {size[0]:.2f}m・全長 {size[1]:.2f}m・高さ {size[2]:.2f}m・一番低い所 {low:.3f}m")
+
+
+def export_low():
+    """席から見える、コースを周回する車（web/js/scene/cars.js）。同じ形を1つの物・1つの材質にまとめて、三角形を減らす。
+    色は塗り分けの画像（car_livery.mask）で持ち、車ごとの色はサイトで掛ける"""
+    copies = []
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+        c = o.copy()
+        c.data = o.data.copy()
+        c.data.transform(o.matrix_world)
+        c.parent = None
+        c.matrix_world.identity()
+        bpy.context.scene.collection.objects.link(c)
+        layer = c.data.uv_layers.active.data
+        for f in c.data.polygons:
+            name = c.data.materials[f.material_index].name
+            if name not in ("livery", "wheel"):
+                for li in f.loop_indices:
+                    layer[li].uv = swatch_uv(name)
+        copies.append(c)
+    car = join("car", copies)
+    material("car", rough=0.35, image=bpy.data.images.load(str(MASK)))
+    car.data.materials.clear()
+    car.data.materials.append(MATS["car"])
+    car.data.polygons.foreach_set("material_index", [0] * len(car.data.polygons))
+    bpy.ops.object.select_all(action="DESELECT")
+    car.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=str(LOW), use_selection=True, export_image_format="AUTO", **GLTF)
+    pack(LOW, ("weld",), ("simplify", "--ratio", "0.13", "--error", "0.004"), ("meshopt", "--level", "medium"))
+    print(f"f1-car-low.glb：{LOW.stat().st_size / 1e6:.2f}MB")
+    bpy.data.objects.remove(car)
 
 
 def render():
@@ -782,6 +962,8 @@ def render():
 
 
 build()
+bake()
 export()
+export_low()
 if "--render" in sys.argv:
     render()
